@@ -38,9 +38,8 @@ class LocalFileConnector(Connector):
         return matches
 
     def fetch(self, bronze: BronzeRun) -> list[StoredFile]:
-        stored = []
         for src in self._files():
             name = self.options.get("filename", src.name)
             with open(src, "rb") as f:
-                stored.append(bronze.write_file(name, f, origin=str(src.resolve())))
-        return stored
+                self.keep(bronze.write_file(name, f, origin=str(src.resolve())))
+        return self.files

@@ -144,13 +144,14 @@ def test_http_file_telecharge(tmp_path, http_url):
 
 def test_http_file_404_explicite(tmp_path, http_url):
     c = create("http_file", "who", {"url": f"{http_url}/absent.csv"})
-    with pytest.raises(DownloadError, match=r"\[who\] HTTP 404"):
+    with pytest.raises(DownloadError, match=r"\[who\] .*HTTP 404"):
         c.fetch(BronzeRun(tmp_path, "who", "r1"))
     assert not (tmp_path / "who" / "r1" / "absent.csv").exists()
 
 
 def test_http_file_erreur_reseau(tmp_path):
-    c = create("http_file", "who", {"url": "http://127.0.0.1:9/x.csv", "timeout_seconds": 2})
+    c = create("http_file", "who", {"url": "http://127.0.0.1:9/x.csv", "timeout_seconds": 2,
+                                    "retries": {"max_retries": 0}})
     with pytest.raises(DownloadError, match=r"\[who\]"):
         c.fetch(BronzeRun(tmp_path, "who", "r1"))
 
@@ -182,6 +183,7 @@ sources:
     ("sources: {}", "au moins une source"),
     ("sources:\n  s1: {options: {}}", "'connector' est obligatoire"),
     ("sources:\n  s1: {connector: x, option: {}}", "clé\\(s\\) inconnue\\(s\\)"),
+    ("sources:\n  s1: {connector: x, licence: CC BY, citation: X, autre: 1}", "inconnue.*autre"),
     ("sources:\n  '../s': {connector: local_file}", "source_id invalide"),
     ("sources: [", "YAML invalide"),
 ])

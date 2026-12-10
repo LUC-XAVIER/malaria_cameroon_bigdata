@@ -15,8 +15,11 @@ class Connector(ABC):
     Pour créer un connecteur :
       1. hériter de ``Connector`` ;
       2. déclarer ``type`` (le nom utilisé dans le YAML), ``required`` et ``optional`` ;
-      3. implémenter ``fetch`` ;
+      3. implémenter ``fetch`` en ajoutant chaque fichier écrit avec ``self.keep(...)`` ;
       4. décorer la classe avec ``@register``.
+
+    ``self.files`` et ``self.trace`` alimentent le manifeste, y compris en cas d'échec
+    (fichiers déjà écrits, tentatives HTTP).
     """
 
     type: ClassVar[str]
@@ -26,6 +29,8 @@ class Connector(ABC):
     def __init__(self, source_id: str, options: Mapping[str, Any] | None):
         self.source_id = source_id
         self.options = dict(options or {})
+        self.files: list[StoredFile] = []
+        self.trace: list[dict[str, Any]] = []
         self._validate()
 
     def _validate(self) -> None:
@@ -42,6 +47,15 @@ class Connector(ABC):
                 f"[{self.source_id}] connecteur '{self.type}' : option(s) inconnue(s) : {', '.join(unknown)} "
                 f"(options acceptées : {allowed})"
             )
+
+    def keep(self, stored: StoredFile) -> StoredFile:
+        self.files.append(stored)
+        return stored
+
+    def public_options(self) -> dict[str, Any]:
+        """Options recopiées dans le manifeste. Les secrets ne sont jamais dans le YAML
+        (seulement des noms de variables d'environnement), donc tout peut être recopié."""
+        return dict(self.options)
 
     @abstractmethod
     def fetch(self, bronze: BronzeRun) -> list[StoredFile]:

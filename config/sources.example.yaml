@@ -1,25 +1,55 @@
-# Exemple de configuration des sources (T09).
+# Exemple de configuration des sources (T09, T10).
 # La configuration complète des sources et des mappings est l'objet de T16.
 #
-# Lancer :  python -m malaria_ingest --config config/sources.example.yaml --source who_malaria_est_cases
-# Résultat : data/bronze/<source_id>/<run_id>/<fichier>
+# Lancer   : python -m malaria_ingest --config config/sources.example.yaml --source who_malaria_est_cases
+# Résultat : data/bronze/<source_id>/<run_id>/<fichiers> + manifest.json
+# Vérifier : python -m malaria_ingest --verify data/bronze/<source_id>/<run_id>
+#
+# licence et citation sont recopiées dans le manifeste (référence : docs/sources.md).
 
 bronze_root: data/bronze
 
 sources:
-  # API OMS : un fichier JSON par indicateur (le connecteur REST paginé viendra en T10)
+  # API OMS (OData) : pagination par lien suivant (@odata.nextLink) si l'API la renvoie
   who_malaria_est_cases:
-    connector: http_file
+    connector: rest_api
+    licence: "Conditions OMS : usage non commercial, santé publique"
+    citation: "WHO, Global Health Observatory - MALARIA_EST_CASES. Données fournies par le Cameroun."
     options:
       url: https://ghoapi.azureedge.net/api/MALARIA_EST_CASES
       params:
         $filter: SpatialDim eq 'CMR'
-      filename: MALARIA_EST_CASES_CMR.json
+      items_key: value
+      pagination: { type: next_link, next_key: "@odata.nextLink" }
       timeout_seconds: 120
+      retries: { max_retries: 5, backoff_seconds: 2 }
+
+  # API DHS (indicateurs agrégés, sans compte) : pagination par numéro de page
+  dhs_api_cmr_paludisme:
+    connector: rest_api
+    licence: "DHS Program - conditions d'usage à confirmer (docs/sources.md, section 3)"
+    citation: "ICF. The DHS Program STATcompiler API. https://api.dhsprogram.com"
+    options:
+      url: https://api.dhsprogram.com/rest/dhs/data
+      params:
+        countryIds: CM
+        indicatorIds: ML_NETP_H_ITN,ML_ITNU_P_ITN,ML_FEVT_C_ADV,ML_PMAL_C_RDT
+        breakdown: subnational
+        f: json
+      items_key: Data
+      pagination:
+        type: page_number
+        page_param: page
+        size_param: perpage
+        size: 100
+        total_pages_key: TotalPages
+      retries: { max_retries: 5, backoff_seconds: 2 }
 
   # Malaria Atlas : extrait du raster de prévalence sur le Cameroun (pilote du T06)
   map_pfpr_cmr_2022:
     connector: http_file
+    licence: "CC BY 3.0"
+    citation: "Malaria Atlas Project; Pfeffer D. et al. (2018) Malaria Journal 17:352"
     options:
       url: https://data.malariaatlas.org/geoserver/ows
       params:
@@ -36,5 +66,6 @@ sources:
   # (jamais dans Git, voir docs/sources.md)
   dhs_cm2022mis:
     connector: local_file
+    licence: "DHS Program - redistribution interdite"
     options:
       path: data/inbox/dhs/CM*2022*.zip
