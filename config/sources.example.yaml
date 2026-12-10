@@ -1,0 +1,40 @@
+# Exemple de configuration des sources (T09).
+# La configuration complète des sources et des mappings est l'objet de T16.
+#
+# Lancer :  python -m malaria_ingest --config config/sources.example.yaml --source who_malaria_est_cases
+# Résultat : data/bronze/<source_id>/<run_id>/<fichier>
+
+bronze_root: data/bronze
+
+sources:
+  # API OMS : un fichier JSON par indicateur (le connecteur REST paginé viendra en T10)
+  who_malaria_est_cases:
+    connector: http_file
+    options:
+      url: https://ghoapi.azureedge.net/api/MALARIA_EST_CASES
+      params:
+        $filter: SpatialDim eq 'CMR'
+      filename: MALARIA_EST_CASES_CMR.json
+      timeout_seconds: 120
+
+  # Malaria Atlas : extrait du raster de prévalence sur le Cameroun (pilote du T06)
+  map_pfpr_cmr_2022:
+    connector: http_file
+    options:
+      url: https://data.malariaatlas.org/geoserver/ows
+      params:
+        service: WCS
+        version: 2.0.1
+        request: GetCoverage
+        coverageId: Malaria__202508_Global_Pf_Parasite_Rate
+        format: image/tiff
+        subset: [ "Lat(1.6,13.1)", "Long(8.4,16.2)", 'time("2022-01-01T00:00:00.000Z")' ]
+      filename: Malaria__202508_Global_Pf_Parasite_Rate_CMR_2022.tif
+      timeout_seconds: 300
+
+  # DHS/MIS : fichiers téléchargés à la main depuis dhsprogram.com et déposés dans data/inbox/
+  # (jamais dans Git, voir docs/sources.md)
+  dhs_cm2022mis:
+    connector: local_file
+    options:
+      path: data/inbox/dhs/CM*2022*.zip

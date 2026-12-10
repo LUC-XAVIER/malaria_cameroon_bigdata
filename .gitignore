@@ -1,0 +1,12 @@
+# Données téléchargées : jamais dans Git (licences, volume, DHS interdit de redistribution)
+data/
+
+# Secrets (identifiants DHS, clé Copernicus CDS…)
+.env
+
+# Python / Jupyter
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+.pytest_cache/
+*.egg-info/
