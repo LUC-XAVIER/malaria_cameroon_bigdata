@@ -1,0 +1,138 @@
+# Sources de données : licences, citations et accès
+
+> Ticket **T05 · Documenter licences et accès DHS** (Leslie, S0)
+> Dernière vérification des pages officielles : 2026-12-10.
+> Légende : ✅ vérifié sur la page officielle · ⚠️ à confirmer manuellement
+
+Ce document dit, pour chaque source du projet, **si l'on a le droit de l'utiliser, comment la citer et quelles restrictions s'appliquent**. Il sert de référence au manifeste de provenance (T10) et à la page « Sources » du rendu final.
+
+## Synthèse
+
+| Source | Usage dans le projet | Licence | Inscription | Redistribution des fichiers bruts | Statut |
+|---|---|---|---|---|---|
+| OMS – Global Health Observatory (GHO) | Cas, décès, incidence (national, annuel) | Conditions OMS : usage non commercial, santé publique | Non | Oui pour un usage non commercial, avec citation | ✅ |
+| Malaria Atlas Project (MAP) | Rasters de prévalence, d'incidence, de mortalité et de MII | CC BY 3.0 | Non | Oui, avec citation | ✅ |
+| Package R `malariaAtlas` | Outil d'extraction MAP (T11) | MIT (code) | Non | — | ✅ |
+| DHS / MIS (EDS Cameroun) | Indicateurs ménages (moustiquaires, fièvre, richesse) | Conditions DHS Program | **Oui, avec validation du projet** | **Non** | ⚠️ |
+| WorldPop | Population maillée | CC BY 4.0 | Non | Oui, avec citation | ✅ |
+| Banque mondiale – WDI | Indicateurs socio-économiques nationaux | CC BY 4.0 (sauf indicateurs tiers) | Non | Oui, sauf exceptions par indicateur | ✅ |
+| CHIRPS (candidat climat) | Précipitations | Domaine public (renonciation CC0) | Non | Oui | ✅ |
+| ERA5 / Copernicus CDS (candidat climat) | Température, humidité | Licence propre à chaque jeu de données | **Oui (compte CDS)** | Selon la licence du jeu | ⚠️ |
+| geoBoundaries (candidat limites) | Limites administratives | CC BY 4.0 ou ODbL, selon chaque limite | Non | Oui, avec attribution | ✅ |
+| GADM (candidat limites) | Limites administratives | Non commercial, **redistribution interdite** | Non | **Non** sans autorisation | ✅ |
+
+La source climat et la source des limites administratives ne sont pas encore choisies : c'est l'objet de T07 (Xavier). **Recommandation : geoBoundaries plutôt que GADM**, car GADM interdit la redistribution, ce qui pose problème pour un dépôt public et pour la démo.
+
+## Règles pour le dépôt Git
+
+1. **Aucune donnée DHS/MIS dans Git**, même un extrait. Les fichiers restent dans le stockage Bronze local ou S3, hors du dépôt.
+2. Les identifiants (DHS, Copernicus CDS) passent **uniquement par des variables d'environnement** (`.env`, jamais commité), conformément à T10.
+3. Chaque fichier écrit dans Bronze doit porter dans son manifeste : la source, l'URL, la licence, la date d'accès et la citation (voir T10).
+4. Les tableaux de bord et le rapport affichent les citations ci-dessous.
+
+---
+
+## 1. OMS – Global Health Observatory (GHO) ✅
+
+- **Accès** : API OData publique, sans inscription : `https://ghoapi.azureedge.net/api/`. Documentation : https://www.who.int/data/gho/info/gho-odata-api
+- **Licence** : les pages OMS ne donnent pas de nom de licence standard pour les données. Les conditions applicables accordent un usage « royalty-free, worldwide, non-exclusive » pour utiliser, reproduire et diffuser les données **à des fins de santé publique**. Elles interdisent leur usage pour la promotion d'une entreprise commerciale.
+  - https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+  - https://www.who.int/about/policies/publishing/data-policy
+- **Usage commercial** : non accordé explicitement. Un projet académique non commercial est couvert.
+- **Citation exigée** (format OMS) : *WHO, titre du jeu de données, année, date d'accès, mention du ou des pays ayant fourni les données.*
+  - Exemple : *World Health Organization. Global Health Observatory – Estimated number of malaria cases (MALARIA_EST_CASES), 2026. Consulté le 2026-12-10. Données fournies par la République du Cameroun.*
+- **Contact** : gho_info@who.int
+
+## 2. Malaria Atlas Project (MAP) ✅
+
+- **Accès** : sans inscription. Géoserveur OGC : `https://data.malariaatlas.org/geoserver/ows` (WCS pour les rasters, WFS pour les vecteurs).
+- **Licence** : cartes sous **Creative Commons Attribution 3.0 Unported (CC BY 3.0)**. Source : https://malariaatlas.org/open-access-policy/
+  - La politique précise : « There are no restrictions to access or use of the data », mais demande de citer la source d'origine (indiquée avec chaque téléchargement).
+  - Les données d'enquêtes et de cas ne sont pas la propriété de MAP : les conditions de leur source d'origine peuvent s'ajouter.
+- **Citation** : citer le jeu de données (référence fournie avec chaque téléchargement ; à recopier dans le manifeste) **et** l'outil d'accès :
+  - *Pfeffer D., Lucas T., May D., et al. (2018). malariaAtlas: an R interface to global malariometric data hosted by the Malaria Atlas Project. Malaria Journal 17(1), 352. doi:10.1186/s12936-018-2500-5*
+- **Package R `malariaAtlas`** : version 1.7.0 sur CRAN (publiée le 2026-03-27), licence **MIT**. https://cran.r-project.org/package=malariaAtlas
+
+## 3. DHS / MIS – Enquêtes Démographiques et de Santé ⚠️
+
+> Le site dhsprogram.com bloque les accès automatisés (HTTP 403). Les points ci-dessous viennent du fonctionnement connu du DHS Program et **doivent être vérifiés par Leslie dans un navigateur** :
+> - https://dhsprogram.com/data/Access-Instructions.cfm
+> - https://dhsprogram.com/data/terms-of-use.cfm
+
+- **Accès** : inscription obligatoire sur https://dhsprogram.com/data/new-user-registration.cfm, avec **titre et description du projet**, puis demande pour le pays (Cameroun) et les types de fichiers voulus. ⚠️ Délai de validation à confirmer.
+- **Restrictions habituelles** ⚠️ :
+  - données réservées au projet déclaré ;
+  - **pas de redistribution** à des tiers, y compris dans un dépôt Git ;
+  - chaque membre de l'équipe qui manipule les microdonnées doit en principe avoir son propre accès ;
+  - les coordonnées GPS des grappes font l'objet d'une demande séparée.
+- **Enquêtes disponibles pour le Cameroun** ✅ (API DHS, `GET https://api.dhsprogram.com/rest/dhs/surveys?countryIds=CM`, consultée le 2026-12-10) :
+
+  | SurveyId | Type | Collecte terrain | Publication | Intérêt paludisme |
+  |---|---|---|---|---|
+  | CM1991DHS | DHS | 1991-04 → 1991-09 | 1992-12 | Faible (avant les MII) |
+  | CM1998DHS | DHS | 1998-02 → 1998-06 | 1999-03 | Faible |
+  | CM2004DHS | DHS | 2004-02 → 2004-08 | 2005-06 | Moyen |
+  | CM2011DHS | DHS (EDS-MICS) | 2011-01 → 2011-08 | 2012-12 | Élevé |
+  | CM2018DHS | DHS | 2018-06 → 2018-12 | 2020-06 | Élevé |
+  | **CM2022MIS** | **MIS** | 2022-08 → 2022-11 | 2023-10 | **Très élevé** (enquête dédiée au paludisme) |
+
+  **Priorité de la demande : CM2022MIS, CM2018DHS et CM2011DHS**, qui couvrent la période des rasters MAP (2000-2024) et des séries OMS.
+- **Citation** : ⚠️ reprendre la citation recommandée indiquée dans le rapport final de chaque enquête utilisée.
+- **Alternative sans inscription** : l'**API DHS** (`https://api.dhsprogram.com/rest/dhs/`) répond sans compte (testé le 2026-12-10 : HTTP 200 sur `/surveys` et `/data`). Elle donne des indicateurs déjà agrégés (par exemple : % d'enfants dormant sous MII, par région), sans microdonnées. ⚠️ Vérifier ses conditions d'usage ; elle peut suffire si la demande d'accès tarde.
+
+### Statut de la demande d'accès
+
+| Étape | Statut | Date | Commentaire |
+|---|---|---|---|
+| Compte créé sur dhsprogram.com | ☐ à faire (Leslie) | | |
+| Demande envoyée (projet + Cameroun) | ☐ à faire (Leslie) | | Texte prêt : [demande-acces-dhs.md](demande-acces-dhs.md) |
+| Réponse reçue | ☐ | | |
+
+**Blocage éventuel** : tant que l'accès n'est pas accordé, T08 (Amine) peut s'appuyer sur l'API STATcompiler pour l'exploration.
+
+## 4. WorldPop ✅
+
+- **Licence** : **CC BY 4.0**. Usage commercial et non commercial, copie, redistribution et adaptation autorisés, avec attribution. Source : https://www.worldpop.org/faq/
+- **Citation** : citer www.worldpop.org **et** la citation ou le DOI fournis sur la page de chaque jeu téléchargé.
+- **À noter** : une pause des téléchargements est annoncée du **15 au 18 décembre 2026**.
+
+## 5. Banque mondiale – World Development Indicators (WDI) ✅
+
+- **Licence** : **CC BY 4.0**, sauf mention contraire, avec une clause de règlement des litiges. Source : https://www.worldbank.org/ext/en/legal/terms-conditions/datasets
+- **Exception** : certains indicateurs proviennent de tiers et **ne peuvent pas être redistribués** sans accord. Il faut vérifier le champ « License » ou « Source » de chaque indicateur retenu.
+- **Citation** : *The World Bank: nom du jeu de données : source (si connue).*
+  - Exemple : *The World Bank: World Development Indicators: GDP per capita (NY.GDP.PCAP.CD).*
+
+## 6. Climat (à choisir en T07)
+
+### CHIRPS – précipitations ✅
+- **Licence** : domaine public (« Pete Peterson has waived all copyright and related or neighboring rights to CHIRPS »). Source : https://www.chc.ucsb.edu/data/chirps
+- **Citation recommandée** : *Funk C. et al. (2015). The climate hazards infrared precipitation with stations — a new environmental record for monitoring extremes. Scientific Data 2, 150066.*
+- **À noter** : la production de CHIRPS v2 **s'arrête après décembre 2026** et CHIRPS v3 est disponible. Il faut donc privilégier v3 (https://www.chc.ucsb.edu/data/chirps3).
+
+### ERA5 / Copernicus Climate Data Store ⚠️
+- **Accès** : **inscription obligatoire** (nom, e-mail, pays, secteur), puis clé API à placer dans `.env`.
+- **Licence** : définie pour chaque jeu de données. ⚠️ Relever le champ « Licence » de la page du jeu ERA5 retenu et accepter la licence dans le compte CDS.
+- **Interdit** : laisser entendre que l'ECMWF ou l'UE approuvent le projet.
+- Source : https://cds.climate.copernicus.eu/disclaimer-privacy
+
+## 7. Limites administratives (à choisir en T07)
+
+### geoBoundaries ✅ (recommandé)
+- **Licence** : les limites « gbOpen » sont sous des licences compatibles CC BY 4.0 ou ODbL, et **chaque limite a sa propre fiche** (source et licence) à vérifier pour le Cameroun.
+- **Attribution exigée** : mentionner « geoBoundaries » avec un lien vers www.geoboundaries.org.
+- **Citation** : *Runfola D. et al. (2020). geoBoundaries: A global database of political administrative boundaries. PLoS ONE 15(4): e0231866. doi:10.1371/journal.pone.0231866*
+
+### GADM ✅ (déconseillé)
+- **Licence** : « freely available for academic use and other non-commercial use. **Redistribution or commercial use is not allowed without prior permission.** » Source : https://gadm.org/license.html
+- Les cartes produites peuvent figurer dans un article académique, mais les fichiers ne doivent pas être redistribués (dépôt, image Docker, export Superset).
+
+---
+
+## Points ouverts
+
+- [ ] Leslie : vérifier dans un navigateur les conditions DHS et la liste des enquêtes Cameroun, puis compléter les ⚠️ de la section 3.
+- [ ] Leslie : créer le compte DHS et envoyer la demande ; mettre à jour le tableau de statut.
+- [ ] Xavier (T07) : choisir la source climat et la source des limites ; vérifier la licence de la fiche geoBoundaries Cameroun ou de la fiche ERA5.
+- [ ] Amine (T08) : vérifier la licence de chaque indicateur WDI retenu.
+- [ ] Équipe : confirmer que le projet est **non commercial**, condition nécessaire pour les données OMS.
