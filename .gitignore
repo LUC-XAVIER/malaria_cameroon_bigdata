@@ -30,3 +30,6 @@ airflow.cfg
 Thumbs.db
 .vscode/
 .idea/
+
+# datasets
+sources/
