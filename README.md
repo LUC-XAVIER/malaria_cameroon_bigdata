@@ -20,6 +20,8 @@ Pages locales : Airflow http://localhost:8080, Superset http://localhost:8088, c
 
 Les identifiants locaux sont dans `.env`. Changez-les avant de partager la configuration ou de rendre un service accessible hors de votre ordinateur. `.env` est ignoré par Git; les valeurs de `.env.example` sont uniquement des valeurs de démonstration.
 
+Au premier démarrage d’un volume PostgreSQL vide, les scripts créent les bases applicatives puis les schémas et tables de la plateforme. Ces scripts ne sont pas rejoués automatiquement sur un volume déjà initialisé. Pour appliquer le schéma à une base existante, lancez : `docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$PLATFORM_DB" -v ON_ERROR_STOP=1 -f /opt/platform-schema.sql'`.
+
 Arrêter sans effacer les données : `docker compose down`. Les données persistent dans des volumes Docker. N’ajoutez pas `--volumes` sauf si vous souhaitez les supprimer.
 
 ## Services inclus
