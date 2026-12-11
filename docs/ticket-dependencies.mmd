@@ -1,0 +1,78 @@
+# Dépendances des tickets
+
+Les flèches vont du prérequis vers le ticket dépendant. Sans flèche entrante : démarrage possible au Sprint 0.
+
+```mermaid
+flowchart LR
+  I01["T01 Valider le contrat Silver/analytics<br/>Joan · S0"]
+  I02["T02 Créer le dépôt et les services locaux<br/>Joan · S0"]
+  I03["T03 Construire Spark et vérifier S3/PostgreSQL<br/>Xavier · S0"]
+  I04["T04 Créer schémas PostgreSQL et run context<br/>Joan · S1"]
+  I05["T05 Documenter licences et accès DHS<br/>Leslie · S0"]
+  I06["T06 Explorer WHO et Malaria Atlas<br/>Leslie · S1"]
+  I07["T07 Explorer climat, limites et ISO3<br/>Xavier · S1"]
+  I08["T08 Explorer WorldPop, WDI et DHS/MIS<br/>Amine · S1"]
+  I09["T09 Créer framework local_file/http_file<br/>Leslie · S1"]
+  I10["T10 Créer connecteur REST et manifeste<br/>Leslie · S2"]
+  I11["T11 Automatiser MAP avec malariaAtlas<br/>Leslie · S2"]
+  I12["T12 Implémenter qualité Bronze<br/>Leslie · S2"]
+  I13["T13 Construire zonal_stats<br/>Xavier · S2"]
+  I14["T14 Nettoyage Silver et chargement idempotent<br/>Xavier · S2"]
+  I15["T15 Orchestrer tranche WHO dans Airflow<br/>Joan · S2"]
+  I16["T16 Compléter configurations YAML et mappings<br/>Xavier · S3"]
+  I17["T17 Implémenter D1/D2/G1/G2<br/>Leslie · S3"]
+  I18["T18 Créer features et modèle P1<br/>Amine · S2"]
+  I19["T19 Construire classifieur P2<br/>Amine · S3"]
+  I20["T20 Construire analyses R1/R2<br/>Amine · S3"]
+  I21["T21 Livrer tableaux de bord Superset<br/>Joan · S4"]
+  I22["T22 CI et contrôles intégration<br/>Joan · S3"]
+  I23["T23 Mesurer fiabilité et scalabilité; architecture finale<br/>Xavier · S4"]
+  I24["T24 Finaliser README, décisions et démo<br/>Joan · S4"]
+  I02 --> I03
+  I02 --> I04
+  I03 --> I07
+  I02 --> I09
+  I09 --> I10
+  I06 --> I11
+  I09 --> I11
+  I04 --> I12
+  I10 --> I12
+  I03 --> I13
+  I07 --> I13
+  I01 --> I14
+  I03 --> I14
+  I04 --> I14
+  I04 --> I15
+  I10 --> I15
+  I12 --> I15
+  I14 --> I15
+  I01 --> I16
+  I06 --> I16
+  I07 --> I16
+  I08 --> I16
+  I09 --> I16
+  I14 --> I17
+  I16 --> I17
+  I01 --> I18
+  I14 --> I18
+  I18 --> I19
+  I19 --> I20
+  I02 --> I21
+  I15 --> I21
+  I17 --> I21
+  I20 --> I21
+  I09 --> I22
+  I10 --> I22
+  I14 --> I22
+  I15 --> I22
+  I03 --> I23
+  I13 --> I23
+  I14 --> I23
+  I15 --> I23
+  I15 --> I24
+  I21 --> I24
+  I22 --> I24
+  I23 --> I24
+```
+
+
