@@ -1,0 +1,32 @@
+# Secrets et variables locales
+.env
+.env.*
+!.env.example
+
+# Données brutes et calculées
+data/
+bronze/
+silver/
+*.tif
+*.tiff
+*.csv
+*.parquet
+
+# Python / notebooks
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Airflow
+logs/
+airflow.cfg
+
+# Système et éditeurs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
