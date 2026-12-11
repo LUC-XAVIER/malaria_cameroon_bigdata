@@ -45,7 +45,7 @@ Le plan nomme le responsable « Luc-Xavier »; la présentation donne le nom Xav
 - Exigence Kaggle; périmètre géographique et échéances.
 - La décision actuelle est MinIO pour le prototype; réévaluer si le miroir tiers épinglé n’est pas disponible ou ne convient pas à l’équipe.
 - Accès DHS/MIS et disponibilités des sources.
-- Contrat de données et hypothèses de coûts R1/R2.
+- [Contrat de données](../data-contract.md) à valider par les quatre membres; hypothèses de coûts R1/R2.
 
 ## Relecture suggérée
 
