@@ -4,10 +4,12 @@
 - **Milestone :** S1
 - **Dépend de :** T02
 
-Schémas silver/analytics/ops, tables et vues current; `common/run_context.py` crée run_id et suit commit.
+Créer le DDL idempotent dans [02-platform-schema.sql](../../infra/postgres/schema/02-platform-schema.sql), exécuté sur PLATFORM_DB après la création des bases. Implémenter [run_context.py](../../src/common/run_context.py) pour créer un run_id UTC unique et transmettre dag_run_id/commit.
 
 ## Critères d’acceptation
 
-- [ ] Initialisation répétable; tables ont run_id; current montre dernier succès.
+- [x] DDL crée les schémas, tables et vues current; les tables historisées référencent ops.runs.
+- [x] run_context crée un contexte sérialisable avec run_id, dag_run_id, commit et heure UTC.
+- [ ] Confirmer l’exécution sur un volume PostgreSQL neuf; la session ne peut pas accéder au moteur Docker local.
 
 

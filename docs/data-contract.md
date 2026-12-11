@@ -44,10 +44,10 @@ Toutes les tables incluent run_id. Les clés proposées indiquent le grain des l
 | Table | Clé proposée | Champs de résultat |
 |---|---|---|
 | analytics.d1_trends | (run_id, iso3, year) | Cas estimés, incidence/1000, rang d’incidence |
-| analytics.d2_notification | (run_id, iso3, year) | Cas estimés, cas rapportés, taux de notification %, écart %, rang d’écart |
+| analytics.d2_notification | (run_id, iso3, year) | Cas estimés, cas rapportés, taux de notification % (peut dépasser 100), écart signé %, rang d’écart |
 | analytics.g_coefficients | (run_id, model, variable) | Modèle G1/G2, variable, coefficient, p-value, R² |
 | analytics.p1_predictions | (run_id, iso3, year_target) | Prédiction, baseline, observation (nullable avant observation réelle) |
-| analytics.p2_scores | (run_id, iso3, year_target) | Score de risque [0,1], classe prédite, seuil utilisé |
+| analytics.p2_scores | (run_id, iso3, year_target) | Score de risque [0,1], classe prédite, seuil utilisé dans decision_threshold |
 | analytics.r1_priority | (run_id, iso3, scenario) | Rang, scénario (low/medium/high), score, sélection, bénéfice attendu |
 | analytics.r2_threshold_cost | (run_id, threshold, scenario) | Seuil, scénario, coûts faux positifs/négatifs, coût total |
 
