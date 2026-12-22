@@ -79,7 +79,7 @@ Propositions de types analytiques : coefficient numeric(20,8), score/seuil numer
 - [ ] Joan — relu et approuvé
 - [ ] Leslie — relu et approuvé
 - [ ] Amine — relu et approuvé
-- [ ] Xavier — relu et approuvé
+- [x] Xavier — relu et approuvé
 
 Après validation, reporter les choix confirmés dans les mappings et les scripts DDL de T04.
 
