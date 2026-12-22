@@ -10,6 +10,6 @@ Créer le DDL idempotent dans [02-platform-schema.sql](../../infra/postgres/sche
 
 - [x] DDL crée les schémas, tables et vues current; les tables historisées référencent ops.runs.
 - [x] run_context crée un contexte sérialisable avec run_id, dag_run_id, commit et heure UTC.
-- [ ] Confirmer l’exécution sur un volume PostgreSQL neuf; la session ne peut pas accéder au moteur Docker local.
+- [x] Confirmer l’exécution sur un volume PostgreSQL neuf (vérifié sur volume neuf avec `PLATFORM_DB_USER`, idempotence et `panel_current`).
 
 
