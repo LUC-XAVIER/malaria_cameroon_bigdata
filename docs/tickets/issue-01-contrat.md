@@ -8,7 +8,7 @@ Publier la proposition dans [data-contract.md](../data-contract.md), avec tables
 
 ## Critères d’acceptation
 
-- [x] Schéma proposé publié; exemple fictif explicitement marqué.
+- [x] Schéma et définition des champs principaux publiés; exemple fictif explicitement marqué.
 - [ ] Joan, Leslie, Amine et Xavier relisent et approuvent le contrat.
 
 

@@ -8,6 +8,7 @@ Vérifier licences/citations et restrictions; envoyer demande DHS/MIS si requise
 
 ## Critères d’acceptation
 
-- [ ] docs/sources.md complété; demande envoyée ou blocage indiqué.
+- [x] docs/sources.md complété avec sources et conditions révisées.
+- [x] Demande DHS rédigée et blocage de soumission explicité; l’envoi reste à faire par Leslie depuis son compte et après remplacement des champs entre crochets.
 
 

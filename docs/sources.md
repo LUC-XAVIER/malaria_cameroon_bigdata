@@ -1,7 +1,7 @@
 # Sources de données : licences, citations et accès
 
 > Ticket **T05 · Documenter licences et accès DHS** (Leslie, S0)
-> Dernière vérification des pages officielles : 2026-12-10.
+> Vérification documentaire mise à jour : 2026-12-23 pour les pages WHO, MAP et World Bank indiquées ci-dessous. L’accès DHS reste à confirmer manuellement par Leslie.
 > Légende : ✅ vérifié sur la page officielle · ⚠️ à confirmer manuellement
 
 Ce document dit, pour chaque source du projet, **si l'on a le droit de l'utiliser, comment la citer et quelles restrictions s'appliquent**. Il sert de référence au manifeste de provenance (T10) et à la page « Sources » du rendu final.
@@ -10,12 +10,12 @@ Ce document dit, pour chaque source du projet, **si l'on a le droit de l'utilise
 
 | Source | Usage dans le projet | Licence | Inscription | Redistribution des fichiers bruts | Statut |
 |---|---|---|---|---|---|
-| OMS – Global Health Observatory (GHO) | Cas, décès, incidence (national, annuel) | Conditions OMS : usage non commercial, santé publique | Non | Oui pour un usage non commercial, avec citation | ✅ |
-| Malaria Atlas Project (MAP) | Rasters de prévalence, d'incidence, de mortalité et de MII | CC BY 3.0 | Non | Oui, avec citation | ✅ |
+| OMS – Global Health Observatory (GHO) | Cas, décès, incidence (national, annuel) | Conditions des jeux WHO; examiner la fiche/source de chaque indicateur | Non | Selon la source et les conditions applicables; citation requise | ⚠️ |
+| Malaria Atlas Project (MAP) | Cartes raster et estimations modélisées | CC BY 3.0 pour les cartes; citation de chaque jeu | Non | Cartes avec attribution; données tierces selon leur source | ✅ |
 | Package R `malariaAtlas` | Outil d'extraction MAP (T11) | MIT (code) | Non | — | ✅ |
 | DHS / MIS (EDS Cameroun) | Indicateurs ménages (moustiquaires, fièvre, richesse) | Conditions DHS Program | **Oui, avec validation du projet** | **Non** | ⚠️ |
 | WorldPop | Population maillée | CC BY 4.0 | Non | Oui, avec citation | ✅ |
-| Banque mondiale – WDI | Indicateurs socio-économiques nationaux | CC BY 4.0 (sauf indicateurs tiers) | Non | Oui, sauf exceptions par indicateur | ✅ |
+| Banque mondiale – WDI | Indicateurs socio-économiques nationaux | CC BY 4.0 pour le jeu; vérifier les sources tierces par indicateur | Non | Oui, sauf exceptions par indicateur | ✅ |
 | CHIRPS (candidat climat) | Précipitations | Domaine public (renonciation CC0) | Non | Oui | ✅ |
 | ERA5 / Copernicus CDS (candidat climat) | Température, humidité | Licence propre à chaque jeu de données | **Oui (compte CDS)** | Selon la licence du jeu | ⚠️ |
 | geoBoundaries (candidat limites) | Limites administratives | CC BY 4.0 ou ODbL, selon chaque limite | Non | Oui, avec attribution | ✅ |
@@ -35,9 +35,7 @@ La source climat et la source des limites administratives ne sont pas encore cho
 ## 1. OMS – Global Health Observatory (GHO) ✅
 
 - **Accès** : API OData publique, sans inscription : `https://ghoapi.azureedge.net/api/`. Documentation : https://www.who.int/data/gho/info/gho-odata-api
-- **Licence** : les pages OMS ne donnent pas de nom de licence standard pour les données. Les conditions applicables accordent un usage « royalty-free, worldwide, non-exclusive » pour utiliser, reproduire et diffuser les données **à des fins de santé publique**. Elles interdisent leur usage pour la promotion d'une entreprise commerciale.
-  - https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
-  - https://www.who.int/about/policies/publishing/data-policy
+- **Conditions d'usage** : appliquer les [termes WHO pour les jeux de données](https://data.who.int/about/data/terms-and-conditions) et la [politique WHO sur l’usage et le partage des données](https://data.who.int/about/data/data-policy). Vérifier la source attribuée pour chaque indicateur : un jeu tiers peut avoir ses propres conditions. Ne pas laisser entendre que l'OMS approuve le projet ou ses résultats.
 - **Usage commercial** : non accordé explicitement. Un projet académique non commercial est couvert.
 - **Citation exigée** (format OMS) : *WHO, titre du jeu de données, année, date d'accès, mention du ou des pays ayant fourni les données.*
   - Exemple : *World Health Organization. Global Health Observatory – Estimated number of malaria cases (MALARIA_EST_CASES), 2026. Consulté le 2026-12-10. Données fournies par la République du Cameroun.*
@@ -46,7 +44,7 @@ La source climat et la source des limites administratives ne sont pas encore cho
 ## 2. Malaria Atlas Project (MAP) ✅
 
 - **Accès** : sans inscription. Géoserveur OGC : `https://data.malariaatlas.org/geoserver/ows` (WCS pour les rasters, WFS pour les vecteurs).
-- **Licence** : cartes sous **Creative Commons Attribution 3.0 Unported (CC BY 3.0)**. Source : https://malariaatlas.org/open-access-policy/
+- **Licence** : les cartes MAP sont sous **Creative Commons Attribution 3.0 Unported (CC BY 3.0)**. Voir la [politique d’accès ouvert MAP](https://malariaatlas.org/open-access-policy/).
   - La politique précise : « There are no restrictions to access or use of the data », mais demande de citer la source d'origine (indiquée avec chaque téléchargement).
   - Les données d'enquêtes et de cas ne sont pas la propriété de MAP : les conditions de leur source d'origine peuvent s'ajouter.
 - **Citation** : citer le jeu de données (référence fournie avec chaque téléchargement ; à recopier dans le manifeste) **et** l'outil d'accès :
@@ -84,11 +82,11 @@ La source climat et la source des limites administratives ne sont pas encore cho
 
 | Étape | Statut | Date | Commentaire |
 |---|---|---|---|
-| Compte créé sur dhsprogram.com | ☐ à faire (Leslie) | | |
-| Demande envoyée (projet + Cameroun) | ☐ à faire (Leslie) | | Texte prêt : [demande-acces-dhs.md](demande-acces-dhs.md) |
+| Compte créé sur dhsprogram.com | ☐ à faire par Leslie | | Nécessite le compte personnel du demandeur |
+| Demande envoyée (projet + Cameroun) | ☐ pas encore envoyée | | Formulaire prêt : [demande-acces-dhs.md](demande-acces-dhs.md); établissement, encadrant et date de fin à renseigner |
 | Réponse reçue | ☐ | | |
 
-**Blocage éventuel** : tant que l'accès n'est pas accordé, T08 (Amine) peut s'appuyer sur l'API STATcompiler pour l'exploration.
+**Blocage actuel** : la soumission doit être faite par Leslie avec son compte DHS; le dépôt ne contient ni ses identifiants, ni les champs personnels restés entre crochets. La demande n’a pas été envoyée. T08 peut utiliser des indicateurs agrégés via l’API DHS, après vérification de ses conditions, sans intégrer de microdonnées.
 
 ## 4. WorldPop ✅
 
@@ -98,7 +96,7 @@ La source climat et la source des limites administratives ne sont pas encore cho
 
 ## 5. Banque mondiale – World Development Indicators (WDI) ✅
 
-- **Licence** : **CC BY 4.0**, sauf mention contraire, avec une clause de règlement des litiges. Source : https://www.worldbank.org/ext/en/legal/terms-conditions/datasets
+- **Licence** : le [catalogue officiel WDI](https://datacatalog.worldbank.org/search/dataset/0037712/world-development-indicators) indique **CC BY 4.0** pour le jeu. Vérifier les restrictions des sources tierces au niveau de chaque indicateur retenu.
 - **Exception** : certains indicateurs proviennent de tiers et **ne peuvent pas être redistribués** sans accord. Il faut vérifier le champ « License » ou « Source » de chaque indicateur retenu.
 - **Citation** : *The World Bank: nom du jeu de données : source (si connue).*
   - Exemple : *The World Bank: World Development Indicators: GDP per capita (NY.GDP.PCAP.CD).*

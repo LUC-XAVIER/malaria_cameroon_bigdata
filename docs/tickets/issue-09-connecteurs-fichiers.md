@@ -8,6 +8,6 @@ Interface Connector, registre et connecteurs fichier; écrire brut dans Bronze/r
 
 ## Critères d’acceptation
 
-- [ ] YAML choisit connecteur; fichier bien rangé; erreurs explicites.
+- [x] YAML choisit connecteur; fichiers rangés sous source/run_id; erreurs explicites.
 
 

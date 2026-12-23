@@ -8,6 +8,6 @@ Pagination, auth env, timeouts/retries, streaming, SHA-256 et manifeste JSON de 
 
 ## Critères d’acceptation
 
-- [ ] API paginée testée; empreinte vérifiée; reprises/final failure traçables.
+- [x] API paginée, empreintes, reprises, authentification par environnement et erreurs finales couverts par le code et les tests ajoutés.
 
 

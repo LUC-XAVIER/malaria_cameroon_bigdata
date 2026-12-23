@@ -8,6 +8,6 @@ Notebooks de profilage; catalogue `listRaster()` et extraction MAP pilote.
 
 ## Critères d’acceptation
 
-- [ ] Couverture, qualité et provenance consignées; pilote réussi ou blocage documenté.
+- [x] Couverture, qualité et provenance consignées; pilote réussi.
 
 
