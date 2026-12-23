@@ -29,6 +29,8 @@ class SourceConfig:
     source_id: str
     connector: str
     options: dict[str, Any] = field(default_factory=dict)
+    licence: str | None = None    # recopiée dans le manifeste (voir docs/sources.md)
+    citation: str | None = None
 
 
 @dataclass(frozen=True)
@@ -65,15 +67,16 @@ def load_config(path: str | os.PathLike) -> IngestConfig:
             raise ConfigError(f"{path} : {exc}") from None
         if not isinstance(spec, dict):
             raise ConfigError(f"{path} : la source '{source_id}' doit être un dictionnaire")
-        unknown = set(spec) - {"connector", "options"}
+        unknown = set(spec) - {"connector", "options", "licence", "citation"}
         if unknown:
             raise ConfigError(f"{path} : source '{source_id}' : clé(s) inconnue(s) {sorted(unknown)} "
-                              "(attendu : connector, options)")
+                              "(attendu : connector, options, licence, citation)")
         if not spec.get("connector"):
             raise ConfigError(f"{path} : source '{source_id}' : la clé 'connector' est obligatoire")
         options = spec.get("options") or {}
         if not isinstance(options, dict):
             raise ConfigError(f"{path} : source '{source_id}' : 'options' doit être un dictionnaire")
-        sources[str(source_id)] = SourceConfig(str(source_id), str(spec["connector"]), options)
+        sources[str(source_id)] = SourceConfig(str(source_id), str(spec["connector"]), options,
+                                               spec.get("licence"), spec.get("citation"))
 
     return IngestConfig(Path(raw.get("bronze_root") or DEFAULT_BRONZE_ROOT), sources)
