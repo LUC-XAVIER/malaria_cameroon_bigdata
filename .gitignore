@@ -3,7 +3,7 @@
 .env.*
 !.env.example
 
-# Données brutes et calculées
+# Données brutes et calculées (les YAML de configuration restent versionnables)
 data/
 bronze/
 silver/
@@ -20,6 +20,7 @@ venv/
 .pytest_cache/
 .ruff_cache/
 .ipynb_checkpoints/
+*.egg-info/
 
 # Airflow
 logs/
@@ -30,6 +31,3 @@ airflow.cfg
 Thumbs.db
 .vscode/
 .idea/
-
-# datasets
-sources/
