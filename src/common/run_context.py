@@ -6,6 +6,7 @@ Spark et les notebooks. Le dictionnaire retourné peut être passé via XCom.
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -20,7 +21,7 @@ def create_run_id(*, now: datetime | None = None) -> str:
     return f"{moment:%Y%m%dT%H%M%S%fZ}-{uuid4().hex[:8]}"
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **({"slots": True} if sys.version_info >= (3, 10) else {}))
 class RunContext:
     run_id: str
     dag_run_id: str | None

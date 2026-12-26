@@ -16,6 +16,27 @@ x-airflow-common: &airflow-common
     postgres:
       condition: service_healthy
 
+x-spark-common: &spark-common
+  build:
+    context: ./infra/spark
+  image: malaria-spark:3.5.5
+  environment: &spark-environment
+    SPARK_NO_DAEMONIZE: "true"
+    SPARK_MASTER_URL: spark://spark-master:7077
+    MINIO_ENDPOINT: http://minio:9000
+    MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+    MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    MINIO_BUCKET: ${MINIO_BUCKET:-malaria-lake}
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    PLATFORM_DB: ${PLATFORM_DB}
+    PLATFORM_DB_USER: ${PLATFORM_DB_USER}
+    PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD}
+  volumes:
+    - ./src:/opt/project/src:ro
+    - ./sources:/opt/project/sources:ro
+  restart: unless-stopped
+
 services:
   postgres:
     image: postgres:16.16-bookworm
@@ -150,6 +171,63 @@ services:
       superset-init:
         condition: service_completed_successfully
     restart: unless-stopped
+
+  spark-master:
+    <<: *spark-common
+    command:
+      - /opt/spark/bin/spark-class
+      - org.apache.spark.deploy.master.Master
+      - --host
+      - spark-master
+      - --port
+      - "7077"
+      - --webui-port
+      - "8080"
+    ports:
+      - "127.0.0.1:${SPARK_MASTER_UI_PORT:-8081}:8080"
+      - "127.0.0.1:${SPARK_MASTER_PORT:-7077}:7077"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080 >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  spark-worker-1:
+    <<: *spark-common
+    command:
+      - /opt/spark/bin/spark-class
+      - org.apache.spark.deploy.worker.Worker
+      - spark://spark-master:7077
+      - --webui-port
+      - "8081"
+    environment:
+      <<: *spark-environment
+      SPARK_WORKER_CORES: ${SPARK_WORKER_CORES:-1}
+      SPARK_WORKER_MEMORY: ${SPARK_WORKER_MEMORY:-1G}
+    depends_on:
+      spark-master:
+        condition: service_healthy
+
+  spark-worker-2:
+    <<: *spark-common
+    command:
+      - /opt/spark/bin/spark-class
+      - org.apache.spark.deploy.worker.Worker
+      - spark://spark-master:7077
+      - --webui-port
+      - "8081"
+    environment:
+      <<: *spark-environment
+      SPARK_WORKER_CORES: ${SPARK_WORKER_CORES:-1}
+      SPARK_WORKER_MEMORY: ${SPARK_WORKER_MEMORY:-1G}
+    depends_on:
+      spark-master:
+        condition: service_healthy
 
 volumes:
   postgres_data:

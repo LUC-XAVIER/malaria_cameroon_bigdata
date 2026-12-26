@@ -8,6 +8,6 @@ Image master/deux workers avec Hadoop AWS, JDBC et géolibs; lancer job lecture/
 
 ## Critères d’acceptation
 
-- [ ] Cluster fonctionne et lit/écrit un objet S3 et une ligne PostgreSQL.
+- [x] Cluster fonctionne et lit/écrit un objet S3 et une ligne PostgreSQL.
 
 
