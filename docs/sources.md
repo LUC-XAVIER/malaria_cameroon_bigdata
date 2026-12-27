@@ -21,7 +21,7 @@ Ce document dit, pour chaque source du projet, **si l'on a le droit de l'utilise
 | geoBoundaries (candidat limites) | Limites administratives | CC BY 4.0 ou ODbL, selon chaque limite | Non | Oui, avec attribution | ✅ |
 | GADM (candidat limites) | Limites administratives | Non commercial, **redistribution interdite** | Non | **Non** sans autorisation | ✅ |
 
-La source climat et la source des limites administratives ne sont pas encore choisies : c'est l'objet de T07 (Xavier). **Recommandation : geoBoundaries plutôt que GADM**, car GADM interdit la redistribution, ce qui pose problème pour un dépôt public et pour la démo.
+La source précipitations (**CHIRPS v3.0**, CC0, 1981–2025) et la source des limites administratives (**geoBoundaries `gbOpen`**, licence **CC BY 3.0** vérifiée sur la fiche `CMR-ADM0-59405334`) ont été retenues en T07 (Xavier). Pour la température, **CHIRTSmax.CDR** est librement accessible sans inscription mais s'arrête en 2016 (`1983–2016`) ; **ERA5-Land (Copernicus CDS)** reste l'option si la période `2017–2024` est requise. Voir [notebooks/07_exploration_climat_limites_iso3.ipynb](../notebooks/07_exploration_climat_limites_iso3.ipynb).
 
 ## Règles pour le dépôt Git
 
@@ -131,6 +131,6 @@ La source climat et la source des limites administratives ne sont pas encore cho
 
 - [ ] Leslie : vérifier dans un navigateur les conditions DHS et la liste des enquêtes Cameroun, puis compléter les ⚠️ de la section 3.
 - [ ] Leslie : créer le compte DHS et envoyer la demande ; mettre à jour le tableau de statut.
-- [ ] Xavier (T07) : choisir la source climat et la source des limites ; vérifier la licence de la fiche geoBoundaries Cameroun ou de la fiche ERA5.
+- [x] Xavier (T07) : choisir la source climat et la source des limites ; vérifier la licence de la fiche geoBoundaries Cameroun (`CMR-ADM0-59405334` : Creative Commons Attribution 3.0 License). Précipitations = CHIRPS v3.0 (1981–2025) ; limites = geoBoundaries `gbOpen` ; température = CHIRTSmax.CDR (1983–2016, sans compte) ou ERA5-Land si 2017–2024 requis.
 - [ ] Amine (T08) : vérifier la licence de chaque indicateur WDI retenu.
 - [ ] Équipe : confirmer que le projet est **non commercial**, condition nécessaire pour les données OMS.
