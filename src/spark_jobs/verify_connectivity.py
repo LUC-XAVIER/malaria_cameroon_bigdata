@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-import sys
+import socket
 from datetime import datetime, timezone
 
 import boto3
@@ -12,15 +12,22 @@ from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import ArrayType, StringType, StructField, StructType, TimestampType
 
-sys.path.insert(0, "/opt/project/src")
 from common.run_context import create_run_id
 
 
 def ensure_bucket(s3_client, bucket: str) -> None:
     try:
         s3_client.head_bucket(Bucket=bucket)
-    except ClientError:
-        s3_client.create_bucket(Bucket=bucket)
+    except ClientError as err:
+        code = str(err.response.get("Error", {}).get("Code", ""))
+        if code not in ("404", "NoSuchBucket"):
+            raise
+        try:
+            s3_client.create_bucket(Bucket=bucket)
+        except ClientError as create_err:
+            create_code = str(create_err.response.get("Error", {}).get("Code", ""))
+            if create_code not in ("BucketAlreadyOwnedByYou", "BucketAlreadyExists"):
+                raise
 
 
 def cleanup_s3_prefix(s3_client, bucket: str, prefix: str) -> None:
@@ -31,6 +38,7 @@ def cleanup_s3_prefix(s3_client, bucket: str, prefix: str) -> None:
 
 
 def check_worker_geolibs(_partition_iter):
+    import fiona
     import geopandas
     import pyproj
     import rasterio
@@ -38,6 +46,8 @@ def check_worker_geolibs(_partition_iter):
     import shapely
 
     yield (
+        f"host={socket.gethostname()} | "
+        f"fiona={fiona.__version__}, "
         f"geopandas={geopandas.__version__}, "
         f"rasterio={rasterio.__version__}, "
         f"shapely={shapely.__version__}, "
@@ -89,7 +99,9 @@ def main() -> None:
         # 1. Verify distributed execution + geospatial libraries on Spark workers
         versions = spark.sparkContext.parallelize([1, 2], numSlices=2).mapPartitions(check_worker_geolibs).collect()
         assert len(versions) == 2, f"Expected 2 worker partitions, got {len(versions)}"
-        print(f"[OK] Spark workers geolibs verified ({len(versions)} partitions): {versions[0]}")
+        print(f"[OK] Spark workers geolibs verified ({len(versions)} partitions):")
+        for idx, info in enumerate(versions):
+            print(f"     partition {idx}: {info}")
 
         # 2. Verify S3A Parquet write & read on MinIO
         sample_df = spark.createDataFrame(
@@ -105,6 +117,8 @@ def main() -> None:
         print(f"[OK] S3A write/read verified at {s3_path} (rows={len(s3_rows)})")
 
         # 3. Verify PostgreSQL JDBC write & read on ops.runs
+        # Use status='running' and finished_at=None so *_current views (which filter status='success')
+        # are never shadowed by smoke-test rows.
         now_utc = datetime.now(timezone.utc)
         runs_schema = StructType(
             [
@@ -119,7 +133,7 @@ def main() -> None:
             ]
         )
         run_df = spark.createDataFrame(
-            [(run_id, "t03_smoke", None, "success", ["smoke_test"], now_utc, now_utc, None)],
+            [(run_id, "t03_smoke", None, "running", ["smoke_test"], now_utc, None, None)],
             schema=runs_schema,
         )
         (
@@ -144,17 +158,33 @@ def main() -> None:
             .filter(F.col("run_id") == run_id)
         )
         pg_rows = read_pg_df.collect()
-        assert len(pg_rows) == 1 and pg_rows[0]["status"] == "success", f"Unexpected PG read result: {pg_rows}"
-        print(f"[OK] PostgreSQL JDBC write/read verified in ops.runs (run_id={run_id})")
+        assert len(pg_rows) == 1 and pg_rows[0]["status"] == "running", f"Unexpected PG read result: {pg_rows}"
+        print(f"[OK] PostgreSQL JDBC write/read verified in ops.runs (run_id={run_id}, status=running)")
     finally:
-        spark.stop()
-        cleanup_s3_prefix(s3, minio_bucket, s3_prefix)
-        with psycopg2.connect(
-            host=pg_host, port=int(pg_port), dbname=pg_db, user=pg_user, password=pg_password
-        ) as conn:
-            with conn.cursor() as cur:
-                cur.execute("DELETE FROM ops.runs WHERE run_id = %s", (run_id,))
-        print("[OK] Cleaned up smoke-test S3 object and PostgreSQL row")
+        cleanup_errors: list[str] = []
+        try:
+            spark.stop()
+        except Exception as err:
+            cleanup_errors.append(f"spark.stop failed: {err}")
+
+        try:
+            cleanup_s3_prefix(s3, minio_bucket, s3_prefix)
+        except Exception as err:
+            cleanup_errors.append(f"S3 cleanup failed: {err}")
+
+        try:
+            with psycopg2.connect(
+                host=pg_host, port=int(pg_port), dbname=pg_db, user=pg_user, password=pg_password
+            ) as conn:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM ops.runs WHERE run_id = %s", (run_id,))
+        except Exception as err:
+            cleanup_errors.append(f"PostgreSQL cleanup failed: {err}")
+
+        if cleanup_errors:
+            print("[WARN] Cleanup issues:", "; ".join(cleanup_errors))
+        else:
+            print("[OK] Cleaned up smoke-test S3 object and PostgreSQL row")
 
 
 if __name__ == "__main__":
