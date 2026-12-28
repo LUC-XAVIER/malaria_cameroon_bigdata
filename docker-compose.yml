@@ -21,6 +21,7 @@ x-spark-common: &spark-common
     context: ./infra/spark
   image: malaria-spark:3.5.5
   environment: &spark-environment
+    PYTHONPATH: /opt/project/src
     SPARK_NO_DAEMONIZE: "true"
     SPARK_MASTER_URL: spark://spark-master:7077
     MINIO_ENDPOINT: http://minio:9000
