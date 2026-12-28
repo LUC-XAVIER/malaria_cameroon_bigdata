@@ -16,10 +16,11 @@ Ce document dit, pour chaque source du projet, **si l'on a le droit de l'utilise
 | DHS / MIS (EDS Cameroun) | Indicateurs ménages (moustiquaires, fièvre, richesse) | Conditions DHS Program | **Oui, avec validation du projet** | **Non** | ⚠️ |
 | WorldPop | Population maillée | CC BY 4.0 | Non | Oui, avec citation | ✅ |
 | Banque mondiale – WDI | Indicateurs socio-économiques nationaux | CC BY 4.0 pour le jeu; vérifier les sources tierces par indicateur | Non | Oui, sauf exceptions par indicateur | ✅ |
-| CHIRPS (candidat climat) | Précipitations | Domaine public (renonciation CC0) | Non | Oui | ✅ |
-| ERA5 / Copernicus CDS (candidat climat) | Température, humidité | Licence propre à chaque jeu de données | **Oui (compte CDS)** | Selon la licence du jeu | ⚠️ |
-| geoBoundaries (candidat limites) | Limites administratives | CC BY 4.0 ou ODbL, selon chaque limite | Non | Oui, avec attribution | ✅ |
-| GADM (candidat limites) | Limites administratives | Non commercial, **redistribution interdite** | Non | **Non** sans autorisation | ✅ |
+| CHIRPS v3.0 (retenu T07) | Précipitations (1981–2025) | Domaine public (renonciation CC0) | Non | Oui | ✅ |
+| CHIRTSmax.CDR (profilé T07) | Température maximale mensuelle (1983–2016) | Domaine public / accès ouvert CHC | Non | Oui, avec citation | ✅ |
+| ERA5 / Copernicus CDS (option 2017–2024) | Température, humidité | Licence propre à chaque jeu de données | **Oui (compte CDS)** | Selon la licence du jeu | ⚠️ |
+| geoBoundaries `gbOpen` (retenu T07) | Limites administratives | CC BY 3.0 (CMR vérifié) ; CC BY 4.0 ou ODbL selon limite | Non | Oui, avec attribution | ✅ |
+| GADM (écarté en T07) | Limites administratives | Non commercial, **redistribution interdite** | Non | **Non** sans autorisation | ✅ |
 
 La source précipitations (**CHIRPS v3.0**, CC0, 1981–2025) et la source des limites administratives (**geoBoundaries `gbOpen`**, licence **CC BY 3.0** vérifiée sur la fiche `CMR-ADM0-59405334`) ont été retenues en T07 (Xavier). Pour la température, **CHIRTSmax.CDR** est librement accessible sans inscription mais s'arrête en 2016 (`1983–2016`) ; **ERA5-Land (Copernicus CDS)** reste l'option si la période `2017–2024` est requise. Voir [notebooks/07_exploration_climat_limites_iso3.ipynb](../notebooks/07_exploration_climat_limites_iso3.ipynb).
 
@@ -101,20 +102,26 @@ La source précipitations (**CHIRPS v3.0**, CC0, 1981–2025) et la source des l
 - **Citation** : *The World Bank: nom du jeu de données : source (si connue).*
   - Exemple : *The World Bank: World Development Indicators: GDP per capita (NY.GDP.PCAP.CD).*
 
-## 6. Climat (à choisir en T07)
+## 6. Climat (retenu en T07)
 
-### CHIRPS – précipitations ✅
+### CHIRPS v3.0 – précipitations ✅
 - **Licence** : domaine public (« Pete Peterson has waived all copyright and related or neighboring rights to CHIRPS »). Source : https://www.chc.ucsb.edu/data/chirps
 - **Citation recommandée** : *Funk C. et al. (2015). The climate hazards infrared precipitation with stations — a new environmental record for monitoring extremes. Scientific Data 2, 150066.*
-- **À noter** : la production de CHIRPS v2 **s'arrête après décembre 2026** et CHIRPS v3 est disponible. Il faut donc privilégier v3 (https://www.chc.ucsb.edu/data/chirps3).
+- **À noter** : la production de CHIRPS v2 **s'arrête après décembre 2026** et CHIRPS v3.0 est disponible (`1981–2025`, rasters annuels globaux et mensuels Afrique en `0.05°`, https://www.chc.ucsb.edu/data/chirps3).
 
-### ERA5 / Copernicus Climate Data Store ⚠️
+### CHIRTSmax.CDR – température maximale mensuelle ✅
+- **Accès** : sans inscription (`https://data.chc.ucsb.edu/products/CHIRTS/monthly/CHIRTSmax.CDR/`, 408 rasters mensuels `1983-01` → `2016-12`, résolution `0.05°`).
+- **Licence** : données ouvertes CHC (UCSB), librement réutilisables avec citation.
+- **Citation recommandée** : *Verdin A., Funk C., Peterson P., Landsfeld M., Tuholske C., Grace K. (2020). Development and validation of the CHIRTS-daily quasi-global high-resolution daily temperature data set. Scientific Data 7, 303.*
+- **Limite** : la série publique s'arrête en **décembre 2016** ; pour `2017–2024`, utiliser ERA5-Land (Copernicus CDS) ou conserver `temp_c_mean = NULL`.
+
+### ERA5 / Copernicus Climate Data Store ⚠️ (option 2017–2024)
 - **Accès** : **inscription obligatoire** (nom, e-mail, pays, secteur), puis clé API à placer dans `.env`.
 - **Licence** : définie pour chaque jeu de données. ⚠️ Relever le champ « Licence » de la page du jeu ERA5 retenu et accepter la licence dans le compte CDS.
 - **Interdit** : laisser entendre que l'ECMWF ou l'UE approuvent le projet.
 - Source : https://cds.climate.copernicus.eu/disclaimer-privacy
 
-## 7. Limites administratives (à choisir en T07)
+## 7. Limites administratives (retenu en T07)
 
 ### geoBoundaries ✅ (recommandé)
 - **Licence** : les limites « gbOpen » sont sous des licences compatibles CC BY 4.0 ou ODbL, et **chaque limite a sa propre fiche** (source et licence) à vérifier pour le Cameroun.
