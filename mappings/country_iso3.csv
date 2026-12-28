@@ -5,7 +5,7 @@ BEN,Benin,AFR,Benin,Benin,true,,
 BFA,Burkina Faso,AFR,Burkina Faso,Burkina Faso,true,,
 BWA,Botswana,AFR,Botswana,Botswana,true,,
 CAF,Central African Republic,AFR,Central African Republic,Central African Republic,true,CAR|République centrafricaine,
-CIV,Cote d'Ivoire,AFR,Cote d'Ivoire,Cote d'Ivoire,true,Cote d'Ivoire|Ivory Coast|République de Côte d'Ivoire,
+CIV,Cote d'Ivoire,AFR,Cote d'Ivoire,Cote d'Ivoire,true,Côte d'Ivoire|Côte d’Ivoire|Ivory Coast|République de Côte d'Ivoire,
 CMR,Cameroon,AFR,Cameroon,Cameroon,true,Cameroun|Republic of Cameroon|République du Cameroun,
 COD,Democratic Republic of the Congo,AFR,Democratic Republic of the Congo,"Congo, Dem. Rep.",true,DR Congo|DRC|Congo-Kinshasa|Zaire|République démocratique du Congo,Divergence de libellé entre WHO et WDI; joindre exclusivement par iso3
 COG,Congo,AFR,Congo,"Congo, Rep.",true,Republic of the Congo|Congo-Brazzaville|République du Congo,Divergence de libellé entre WHO et WDI; joindre exclusivement par iso3
