@@ -8,6 +8,6 @@ Profiler CHIRPS/CHIRTS, limites; tester statistique zonale vérifiée à la main
 
 ## Critères d’acceptation
 
-- [ ] Notebook, résultat vérifié et cas ambigus consignés.
+- [x] Notebook, résultat vérifié et cas ambigus consignés.
 
 
