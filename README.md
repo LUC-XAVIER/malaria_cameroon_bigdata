@@ -16,7 +16,7 @@ docker compose --env-file .env up -d
 docker compose ps
 ```
 
-Pages locales : Airflow http://localhost:8080, Superset http://localhost:8088, console MinIO http://localhost:9001, API S3 MinIO http://localhost:9000 et PostgreSQL `localhost:5432`.
+Pages locales : Airflow http://localhost:8080, Spark Master UI http://localhost:8081, Superset http://localhost:8088, console MinIO http://localhost:9001, API S3 MinIO http://localhost:9000 et PostgreSQL `localhost:5432`.
 
 Les identifiants locaux sont dans `.env`. Changez-les avant de partager la configuration ou de rendre un service accessible hors de votre ordinateur. `.env` est ignoré par Git; les valeurs de `.env.example` sont uniquement des valeurs de démonstration.
 
@@ -32,6 +32,13 @@ Arrêter sans effacer les données : `docker compose down`. Les données persist
 | Airflow | Interface et orchestration locale avec LocalExecutor | 8080 |
 | Superset | Visualisation et exploration | 8088 |
 | MinIO | Stockage objet compatible S3, console incluse | 9000, 9001 |
+| Spark | Cluster local (1 master + 2 workers) avec Hadoop AWS S3A, JDBC PostgreSQL et géolibs | 8081, 7077 |
+
+Vérifier la connectivité Spark ↔ MinIO (S3A) et Spark ↔ PostgreSQL (JDBC) :
+
+```powershell
+docker compose --env-file .env exec spark-master /opt/spark/bin/spark-submit --master spark://spark-master:7077 /opt/project/src/spark_jobs/verify_connectivity.py
+```
 
 Cette configuration est destinée au développement local, pas à la production.
 
