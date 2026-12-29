@@ -36,6 +36,7 @@ x-spark-common: &spark-common
   volumes:
     - ./src:/opt/project/src:ro
     - ./sources:/opt/project/sources:ro
+    - ./mappings:/opt/project/mappings:ro
   restart: unless-stopped
 
 services:
