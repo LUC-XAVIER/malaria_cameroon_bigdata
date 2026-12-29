@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
+from uuid import uuid4
 
 import boto3
 import numpy as np
@@ -34,7 +35,7 @@ from shapely.ops import transform as shapely_transform
 ISO3_RE = re.compile(r"^[A-Z]{3}$")
 DEFAULT_ISO3_FIELDS = ("shapeGroup", "iso3", "ISO3", "ISO_A3", "ADM0_A3", "iso_a3")
 DEFAULT_NAME_FIELDS = ("shapeName", "country_name", "NAME", "name", "ADMIN")
-DEFAULT_YEAR_REGEX = r"(19\d{2}|20\d{2})"
+DEFAULT_YEAR_REGEX = r"(?<![A-Za-z0-9])(19\d{2}|20\d{2})(?![A-Za-z0-9])"
 RASTER_EXTENSIONS = (".tif", ".tiff")
 
 ZONAL_ARROW_SCHEMA = pa.schema(
@@ -42,6 +43,7 @@ ZONAL_ARROW_SCHEMA = pa.schema(
         pa.field("run_id", pa.string(), nullable=False),
         pa.field("iso3", pa.string(), nullable=False),
         pa.field("year", pa.int32(), nullable=False),
+        pa.field("month", pa.int32(), nullable=True),
         pa.field("source_id", pa.string(), nullable=False),
         pa.field("metric", pa.string(), nullable=False),
         pa.field("unit", pa.string(), nullable=False),
@@ -58,6 +60,29 @@ ZONAL_ARROW_SCHEMA = pa.schema(
 )
 
 
+def _validate_year(year: int, context: str) -> int:
+    if not (1900 <= year <= 2100):
+        raise ValueError(f"Year {year} out of expected range [1900, 2100] ({context})")
+    return year
+
+
+def _validate_month(month: int | None, context: str) -> int | None:
+    if month is None:
+        return None
+    if not (1 <= month <= 12):
+        raise ValueError(f"Month {month} out of expected range [1, 12] ({context})")
+    return month
+
+
+def _validate_optional_iso3(iso3: str | None, context: str) -> str | None:
+    if iso3 is None:
+        return None
+    normalized = str(iso3).strip().upper()
+    if not ISO3_RE.match(normalized):
+        raise ValueError(f"Invalid ISO3 code {iso3!r} ({context})")
+    return normalized
+
+
 @dataclass(frozen=True)
 class RasterTask:
     """Single raster unit of work distributed to a Spark worker."""
@@ -68,10 +93,19 @@ class RasterTask:
     metric: str
     unit: str
     year: int
+    month: int | None = None
+    iso3: str | None = None
     nodata: float | None = None
     min_valid: float | None = None
     max_valid: float | None = None
     all_touched: bool = False
+
+    def __post_init__(self) -> None:
+        _validate_year(int(self.year), f"task {self.file_id}")
+        _validate_month(self.month, f"task {self.file_id}")
+        if self.iso3 is not None:
+            normalized = _validate_optional_iso3(self.iso3, f"task {self.file_id}")
+            object.__setattr__(self, "iso3", normalized)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -85,6 +119,8 @@ class RasterTask:
             metric=str(data["metric"]),
             unit=str(data["unit"]),
             year=int(data["year"]),
+            month=None if data.get("month") is None else int(data["month"]),
+            iso3=None if data.get("iso3") is None else str(data["iso3"]),
             nodata=None if data.get("nodata") is None else float(data["nodata"]),
             min_valid=None if data.get("min_valid") is None else float(data["min_valid"]),
             max_valid=None if data.get("max_valid") is None else float(data["max_valid"]),
@@ -102,6 +138,13 @@ def parse_s3_uri(uri: str) -> tuple[str, str] | None:
     if not bucket:
         raise ValueError(f"Invalid S3 URI (missing bucket): {uri!r}")
     return bucket, key
+
+
+def to_spark_s3a_uri(uri: str) -> str:
+    """Normalize ``s3://`` URIs to ``s3a://`` for Hadoop/Spark S3AFileSystem."""
+    if uri.startswith("s3://"):
+        return "s3a://" + uri[len("s3://") :]
+    return uri
 
 
 def build_s3_config_from_env() -> dict[str, str]:
@@ -146,53 +189,141 @@ def _sanitize_token(value: str) -> str:
     return cleaned.strip("_") or "item"
 
 
-def make_file_id(source_id: str, year: int, uri: str) -> str:
-    """Build a deterministic, collision-resistant per-file checkpoint identifier."""
+def make_file_id(
+    source_id: str,
+    year: int,
+    uri: str,
+    *,
+    metric: str | None = None,
+    unit: str | None = None,
+    month: int | None = None,
+    iso3: str | None = None,
+    nodata: float | None = None,
+    min_valid: float | None = None,
+    max_valid: float | None = None,
+    all_touched: bool = False,
+) -> str:
+    """Build a deterministic, parameter-aware per-file checkpoint identifier."""
     s3_parts = parse_s3_uri(uri)
     basename = os.path.basename(s3_parts[1] if s3_parts else uri)
     stem = os.path.splitext(basename)[0]
-    digest = hashlib.sha256(uri.encode("utf-8")).hexdigest()[:8]
+    fingerprint_payload = json.dumps(
+        {
+            "uri": uri,
+            "source_id": source_id,
+            "year": int(year),
+            "month": month,
+            "iso3": iso3.upper() if iso3 else None,
+            "metric": metric,
+            "unit": unit,
+            "nodata": nodata,
+            "min_valid": min_valid,
+            "max_valid": max_valid,
+            "all_touched": bool(all_touched),
+        },
+        sort_keys=True,
+    )
+    digest = hashlib.sha256(fingerprint_payload.encode("utf-8")).hexdigest()[:10]
     return f"{_sanitize_token(source_id)}_{year}_{_sanitize_token(stem)}_{digest}"
 
 
+def compute_task_checkpoint_signature(
+    task: RasterTask, boundary_iso3s: list[str] | tuple[str, ...]
+) -> str:
+    """Compute a deterministic SHA-256 signature of task parameters and target ISO3 scope."""
+    effective_iso3s = [task.iso3] if task.iso3 else sorted(boundary_iso3s)
+    payload = json.dumps(
+        {
+            "uri": task.uri,
+            "source_id": task.source_id,
+            "metric": task.metric,
+            "unit": task.unit,
+            "year": int(task.year),
+            "month": task.month,
+            "iso3": task.iso3,
+            "nodata": task.nodata,
+            "min_valid": task.min_valid,
+            "max_valid": task.max_valid,
+            "all_touched": bool(task.all_touched),
+            "boundary_iso3s": effective_iso3s,
+        },
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def extract_year_from_uri(uri: str, year_regex: str = DEFAULT_YEAR_REGEX) -> int:
-    """Extract a 4-digit calendar year from the raster filename."""
+    """Extract a unique 4-digit calendar year from the raster filename."""
     s3_parts = parse_s3_uri(uri)
     basename = os.path.basename(s3_parts[1] if s3_parts else uri)
-    matches = re.findall(year_regex, basename)
-    if not matches:
+    raw_matches = re.findall(year_regex, basename)
+    tokens: list[str] = []
+    for match in raw_matches:
+        if isinstance(match, tuple):
+            token = next((part for part in match if part), "")
+        else:
+            token = match
+        if token:
+            tokens.append(token)
+
+    distinct_years = sorted({int(tok) for tok in tokens})
+    if not distinct_years:
         raise ValueError(
             f"Could not extract year from {basename!r} using pattern {year_regex!r}"
         )
-    token = matches[0]
-    if isinstance(token, tuple):
-        token = next((part for part in token if part), "")
-    year = int(token)
-    if not (1900 <= year <= 2100):
-        raise ValueError(f"Extracted year {year} out of expected range [1900, 2100] from {basename!r}")
-    return year
+    if len(distinct_years) > 1:
+        raise ValueError(
+            f"Ambiguous years {distinct_years} found in {basename!r} using pattern "
+            f"{year_regex!r}; specify --year-regex or explicit 'year' in manifest"
+        )
+    return _validate_year(distinct_years[0], basename)
 
 
-def load_iso3_allowlist(iso3_filter: str | None) -> set[str] | None:
-    """Parse an ISO3 allowlist from comma-separated codes or a CSV with an ``iso3`` column."""
+def load_iso3_allowlist(
+    iso3_filter: str | None, *, include_non_sovereign: bool = False
+) -> set[str] | None:
+    """Parse an ISO3 allowlist from comma-separated codes or a CSV with an ``iso3`` column.
+
+    When reading a CSV containing ``is_sovereign_state`` (such as
+    ``mappings/country_iso3.csv``), non-sovereign territories (``false``) are
+    excluded by default unless ``include_non_sovereign=True``.
+    """
     if not iso3_filter:
         return None
-    candidate_path = Path(iso3_filter)
-    if candidate_path.is_file():
+
+    raw = iso3_filter.strip()
+    if not raw:
+        return None
+
+    candidate_path = Path(raw)
+    looks_like_path = "/" in raw or "\\" in raw or raw.lower().endswith(".csv")
+    if candidate_path.is_file() or looks_like_path:
+        if not candidate_path.is_file():
+            raise FileNotFoundError(f"ISO3 allowlist file not found: {candidate_path}")
         codes: set[str] = set()
         with candidate_path.open("r", encoding="utf-8", newline="") as handle:
             reader = csv.DictReader(handle)
             if not reader.fieldnames or "iso3" not in reader.fieldnames:
                 raise ValueError(f"CSV allowlist {candidate_path} must contain an 'iso3' column")
-            for row in reader:
+            has_sovereign_col = "is_sovereign_state" in reader.fieldnames
+            for line_no, row in enumerate(reader, start=2):
+                if has_sovereign_col and not include_non_sovereign:
+                    sovereign_flag = (row.get("is_sovereign_state") or "").strip().lower()
+                    if sovereign_flag == "false":
+                        continue
                 code = (row.get("iso3") or "").strip().upper()
-                if ISO3_RE.match(code):
-                    codes.add(code)
+                if not code:
+                    continue
+                if not ISO3_RE.match(code):
+                    raise ValueError(
+                        f"Invalid ISO3 value {code!r} at line {line_no} of {candidate_path}"
+                    )
+                codes.add(code)
         if not codes:
             raise ValueError(f"No valid ISO3 codes found in {candidate_path}")
         return codes
 
-    codes = {part.strip().upper() for part in iso3_filter.split(",") if part.strip()}
+    codes = {part.strip().upper() for part in raw.split(",") if part.strip()}
     invalid = sorted(c for c in codes if not ISO3_RE.match(c))
     if invalid:
         raise ValueError(f"Invalid ISO3 codes in filter: {invalid}")
@@ -236,16 +367,19 @@ def load_boundaries(
 
         raw_iso3 = None
         for field in candidate_fields:
-            if field and props.get(field):
+            if field and props.get(field) is not None and str(props[field]).strip():
                 raw_iso3 = str(props[field]).strip().upper()
                 break
+
+        if iso3_allowlist is not None:
+            if not raw_iso3 or raw_iso3 not in iso3_allowlist:
+                continue
+
         if not raw_iso3 or not ISO3_RE.match(raw_iso3):
             raise ValueError(
                 f"Feature #{idx} in {boundaries_uri!r} has missing or invalid ISO3 "
                 f"(checked fields {candidate_fields}): {raw_iso3!r}"
             )
-        if iso3_allowlist is not None and raw_iso3 not in iso3_allowlist:
-            continue
         if raw_iso3 in seen_iso3:
             raise ValueError(
                 f"Duplicate ISO3 {raw_iso3!r} in boundaries file {boundaries_uri!r}; "
@@ -320,6 +454,8 @@ def discover_raster_tasks(
     metric: str,
     unit: str,
     year_regex: str = DEFAULT_YEAR_REGEX,
+    month: int | None = None,
+    iso3: str | None = None,
     nodata: float | None = None,
     min_valid: float | None = None,
     max_valid: float | None = None,
@@ -343,12 +479,26 @@ def discover_raster_tasks(
         year = extract_year_from_uri(uri, year_regex=year_regex)
         tasks.append(
             RasterTask(
-                file_id=make_file_id(source_id, year, uri),
+                file_id=make_file_id(
+                    source_id,
+                    year,
+                    uri,
+                    metric=metric,
+                    unit=unit,
+                    month=month,
+                    iso3=iso3,
+                    nodata=nodata,
+                    min_valid=min_valid,
+                    max_valid=max_valid,
+                    all_touched=all_touched,
+                ),
                 uri=uri,
                 source_id=source_id,
                 metric=metric,
                 unit=unit,
                 year=year,
+                month=month,
+                iso3=iso3,
                 nodata=nodata,
                 min_valid=min_valid,
                 max_valid=max_valid,
@@ -365,7 +515,8 @@ def load_tasks_from_manifest(
 
     Supported entry keys:
     - ``uri`` (or ``inputs`` list/prefix), ``source_id``, ``metric``, ``unit``
-    - optional: ``year`` (otherwise extracted via ``year_regex``), ``nodata``,
+    - optional: ``year`` (otherwise extracted via ``year_regex``), ``month``,
+      ``iso3`` (scope country-specific rasters to a single boundary), ``nodata``,
       ``min_valid``, ``max_valid``, ``all_touched``, ``file_id``
     """
     with open(manifest_path, "r", encoding="utf-8") as handle:
@@ -381,6 +532,8 @@ def load_tasks_from_manifest(
         metric = str(entry["metric"])
         unit = str(entry["unit"])
         year_regex = str(entry.get("year_regex", DEFAULT_YEAR_REGEX))
+        month = None if entry.get("month") is None else _validate_month(int(entry["month"]), manifest_path)
+        iso3 = _validate_optional_iso3(entry.get("iso3"), manifest_path)
         nodata = None if entry.get("nodata") is None else float(entry["nodata"])
         min_valid = None if entry.get("min_valid") is None else float(entry["min_valid"])
         max_valid = None if entry.get("max_valid") is None else float(entry["max_valid"])
@@ -389,11 +542,26 @@ def load_tasks_from_manifest(
         if "uri" in entry:
             uri = str(entry["uri"])
             year = (
-                int(entry["year"])
+                _validate_year(int(entry["year"]), f"{manifest_path}:{uri}")
                 if entry.get("year") is not None
                 else extract_year_from_uri(uri, year_regex=year_regex)
             )
-            file_id = str(entry.get("file_id") or make_file_id(source_id, year, uri))
+            file_id = str(
+                entry.get("file_id")
+                or make_file_id(
+                    source_id,
+                    year,
+                    uri,
+                    metric=metric,
+                    unit=unit,
+                    month=month,
+                    iso3=iso3,
+                    nodata=nodata,
+                    min_valid=min_valid,
+                    max_valid=max_valid,
+                    all_touched=all_touched,
+                )
+            )
             tasks.append(
                 RasterTask(
                     file_id=file_id,
@@ -402,6 +570,8 @@ def load_tasks_from_manifest(
                     metric=metric,
                     unit=unit,
                     year=year,
+                    month=month,
+                    iso3=iso3,
                     nodata=nodata,
                     min_valid=min_valid,
                     max_valid=max_valid,
@@ -418,6 +588,8 @@ def load_tasks_from_manifest(
                     metric=metric,
                     unit=unit,
                     year_regex=year_regex,
+                    month=month,
+                    iso3=iso3,
                     nodata=nodata,
                     min_valid=min_valid,
                     max_valid=max_valid,
@@ -442,13 +614,21 @@ def _compute_on_local_raster(
     s3_parts = parse_s3_uri(task.uri)
     source_file = os.path.basename(s3_parts[1] if s3_parts else task.uri)
 
+    target_boundaries = boundaries
+    if task.iso3 is not None:
+        target_boundaries = [b for b in boundaries if b["iso3"] == task.iso3]
+        if not target_boundaries:
+            raise ValueError(
+                f"Task {task.file_id!r} targets ISO3 {task.iso3!r}, which is absent from loaded boundaries"
+            )
+
     rows: list[dict[str, Any]] = []
     with rasterio.open(local_path) as src:
         effective_nodata = task.nodata if task.nodata is not None else src.nodata
         raster_crs = CRS.from_user_input(src.crs) if src.crs is not None else CRS.from_epsg(4326)
         transformers: dict[str, Transformer | None] = {}
 
-        for boundary in boundaries:
+        for boundary in target_boundaries:
             iso3 = boundary["iso3"]
             geom = shape(boundary["geometry"])
             b_crs_str = boundary.get("crs", "EPSG:4326")
@@ -471,14 +651,18 @@ def _compute_on_local_raster(
                     filled=False,
                     nodata=effective_nodata,
                     all_touched=task.all_touched,
+                    indexes=[1],
                 )
-            except ValueError:
+            except ValueError as exc:
+                if "overlap" not in str(exc).lower():
+                    raise
                 # Polygon does not overlap raster extent: emit NULL stats (never 0).
                 rows.append(
                     {
                         "run_id": run_id,
                         "iso3": iso3,
                         "year": int(task.year),
+                        "month": task.month,
                         "source_id": task.source_id,
                         "metric": task.metric,
                         "unit": task.unit,
@@ -495,7 +679,7 @@ def _compute_on_local_raster(
                 )
                 continue
 
-            band = masked_arr[0]
+            band = masked_arr[0] if masked_arr.ndim == 3 else masked_arr
             valid = band.compressed() if np.ma.isMaskedArray(band) else band.ravel()
             valid = valid.astype(np.float64, copy=False)
             valid = valid[np.isfinite(valid)]
@@ -525,6 +709,7 @@ def _compute_on_local_raster(
                     "run_id": run_id,
                     "iso3": iso3,
                     "year": int(task.year),
+                    "month": task.month,
                     "source_id": task.source_id,
                     "metric": task.metric,
                     "unit": task.unit,
@@ -591,17 +776,16 @@ class CheckpointStore:
         return prefix or suffix
 
     def data_parquet_uri(self, file_id: str) -> str:
+        """Return a Spark-compatible URI (always ``s3a://`` for S3) for the file Parquet."""
         if self._s3_parts is not None:
-            scheme = "s3a" if self.base_uri.startswith("s3a://") else "s3"
             bucket = self._s3_parts[0]
-            return f"{scheme}://{bucket}/{self._s3_key(file_id, 'data.parquet')}"
+            return f"s3a://{bucket}/{self._s3_key(file_id, 'data.parquet')}"
         return str(Path(self.base_uri) / file_id / "data.parquet")
 
     def done_marker_uri(self, file_id: str) -> str:
         if self._s3_parts is not None:
-            scheme = "s3a" if self.base_uri.startswith("s3a://") else "s3"
             bucket = self._s3_parts[0]
-            return f"{scheme}://{bucket}/{self._s3_key(file_id, '_DONE.json')}"
+            return f"s3a://{bucket}/{self._s3_key(file_id, '_DONE.json')}"
         return str(Path(self.base_uri) / file_id / "_DONE.json")
 
     def is_done(self, file_id: str) -> bool:
@@ -617,6 +801,27 @@ class CheckpointStore:
                     return False
                 raise
         return (Path(self.base_uri) / file_id / "_DONE.json").is_file()
+
+    def read_done_metadata(self, file_id: str) -> dict[str, Any] | None:
+        """Read ``_DONE.json`` metadata for ``file_id``, or return ``None`` if absent."""
+        if self._s3_parts is not None:
+            bucket = self._s3_parts[0]
+            s3 = make_s3_client(self.s3_config)
+            try:
+                raw = s3.get_object(
+                    Bucket=bucket, Key=self._s3_key(file_id, "_DONE.json")
+                )["Body"].read().decode("utf-8")
+                return json.loads(raw)
+            except ClientError as err:
+                code = str(err.response.get("Error", {}).get("Code", ""))
+                if code in ("404", "NoSuchKey", "NotFound", "NoSuchBucket"):
+                    return None
+                raise
+
+        marker_path = Path(self.base_uri) / file_id / "_DONE.json"
+        if not marker_path.is_file():
+            return None
+        return json.loads(marker_path.read_text(encoding="utf-8"))
 
     def list_done_file_ids(self) -> set[str]:
         done: set[str] = set()
@@ -651,6 +856,13 @@ class CheckpointStore:
                 done.add(child.name)
         return done
 
+    def is_done_with_signature(self, file_id: str, expected_signature: str) -> bool:
+        """Return True only when ``_DONE.json`` exists and matches ``expected_signature``."""
+        meta = self.read_done_metadata(file_id)
+        if not isinstance(meta, dict):
+            return False
+        return meta.get("signature") == expected_signature
+
     def write_file_result(
         self,
         file_id: str,
@@ -658,6 +870,7 @@ class CheckpointStore:
         *,
         source_file: str,
         run_id: str,
+        signature: str | None = None,
     ) -> str:
         """Write ``data.parquet`` first, then commit ``_DONE.json`` for crash-safe resume."""
         table = rows_to_arrow_table(rows)
@@ -666,6 +879,7 @@ class CheckpointStore:
                 "file_id": file_id,
                 "source_file": source_file,
                 "run_id": run_id,
+                "signature": signature,
                 "row_count": len(rows),
                 "worker_host": socket.gethostname(),
                 "completed_at": datetime.now(timezone.utc).isoformat(),
@@ -695,12 +909,14 @@ class CheckpointStore:
 
         target_dir = Path(self.base_uri) / file_id
         target_dir.mkdir(parents=True, exist_ok=True)
-        tmp_parquet = target_dir / "data.parquet.tmp"
+        unique_suffix = f"{os.getpid()}.{uuid4().hex[:8]}.tmp"
+
+        tmp_parquet = target_dir / f"data.parquet.{unique_suffix}"
         final_parquet = target_dir / "data.parquet"
         pq.write_table(table, tmp_parquet, compression="snappy")
         os.replace(tmp_parquet, final_parquet)
 
-        tmp_marker = target_dir / "_DONE.json.tmp"
+        tmp_marker = target_dir / f"_DONE.json.{unique_suffix}"
         final_marker = target_dir / "_DONE.json"
         tmp_marker.write_bytes(marker_payload)
         os.replace(tmp_marker, final_marker)
@@ -736,6 +952,8 @@ def process_raster_task(
     """Compute zonal stats for one raster and persist its per-file checkpoint."""
     host = socket.gethostname()
     store = CheckpointStore(checkpoint_dir, s3_config=s3_config)
+    boundary_iso3s = [b["iso3"] for b in boundaries]
+    signature = compute_task_checkpoint_signature(task, boundary_iso3s)
     try:
         rows = compute_zonal_stats_for_raster(
             task, boundaries, run_id=run_id, s3_config=s3_config
@@ -743,7 +961,11 @@ def process_raster_task(
         s3_parts = parse_s3_uri(task.uri)
         source_file = os.path.basename(s3_parts[1] if s3_parts else task.uri)
         parquet_uri = store.write_file_result(
-            task.file_id, rows, source_file=source_file, run_id=run_id
+            task.file_id,
+            rows,
+            source_file=source_file,
+            run_id=run_id,
+            signature=signature,
         )
         return {
             "file_id": task.file_id,

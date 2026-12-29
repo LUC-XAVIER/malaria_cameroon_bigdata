@@ -1,14 +1,17 @@
 """Distributed Spark job for country/year raster zonal statistics (T13).
 
 Distributes GeoTIFF rasters across Spark workers, computes zonal statistics per
-ISO3 country and calendar year, writes crash-safe per-file checkpoints for
-partial resume, and consolidates the run output into Parquet.
+ISO3 country and calendar year (with optional ``month`` for monthly series and
+optional per-task ``iso3`` scoping for country-specific rasters), writes
+crash-safe per-file checkpoints for partial resume, and consolidates the run
+output into Parquet.
 """
 from __future__ import annotations
 
 import argparse
 import os
 import sys
+from collections import Counter
 from typing import Any
 
 from pyspark.sql import SparkSession
@@ -29,6 +32,7 @@ from spark_jobs.zonal_stats_core import (
     CheckpointStore,
     RasterTask,
     build_s3_config_from_env,
+    compute_task_checkpoint_signature,
     discover_raster_tasks,
     ensure_s3_bucket,
     load_boundaries,
@@ -37,6 +41,7 @@ from spark_jobs.zonal_stats_core import (
     make_s3_client,
     parse_s3_uri,
     process_raster_task,
+    to_spark_s3a_uri,
 )
 
 ZONAL_SPARK_SCHEMA = StructType(
@@ -44,6 +49,7 @@ ZONAL_SPARK_SCHEMA = StructType(
         StructField("run_id", StringType(), False),
         StructField("iso3", StringType(), False),
         StructField("year", IntegerType(), False),
+        StructField("month", IntegerType(), True),
         StructField("source_id", StringType(), False),
         StructField("metric", StringType(), False),
         StructField("unit", StringType(), False),
@@ -96,17 +102,34 @@ def run_zonal_stats_job(
     if not tasks:
         raise ValueError("No raster tasks provided")
 
-    output_clean = output_uri.rstrip("/")
-    resolved_checkpoint_dir = (checkpoint_dir or f"{output_clean}/_checkpoints").rstrip("/")
+    id_counts = Counter(t.file_id for t in tasks)
+    duplicates = sorted(fid for fid, cnt in id_counts.items() if cnt > 1)
+    if duplicates:
+        raise ValueError(
+            f"Duplicate file_id(s) detected in raster tasks: {duplicates}"
+        )
+
+    output_clean = to_spark_s3a_uri(output_uri.rstrip("/"))
+    resolved_checkpoint_dir = to_spark_s3a_uri(
+        (checkpoint_dir or f"{output_clean}/_checkpoints").rstrip("/")
+    )
     store = CheckpointStore(resolved_checkpoint_dir, s3_config=s3_config)
 
     output_s3 = parse_s3_uri(output_clean)
     if output_s3 is not None:
         ensure_s3_bucket(make_s3_client(s3_config), output_s3[0])
 
-    done_ids = set() if force else store.list_done_file_ids()
-    skipped_tasks = [t for t in tasks if t.file_id in done_ids]
-    pending_tasks = [t for t in tasks if t.file_id not in done_ids]
+    boundary_iso3s = [b["iso3"] for b in boundaries]
+    done_candidates = set() if force else store.list_done_file_ids()
+    skipped_tasks: list[RasterTask] = []
+    pending_tasks: list[RasterTask] = []
+    for task in tasks:
+        if not force and task.file_id in done_candidates:
+            expected_sig = compute_task_checkpoint_signature(task, boundary_iso3s)
+            if store.is_done_with_signature(task.file_id, expected_sig):
+                skipped_tasks.append(task)
+                continue
+        pending_tasks.append(task)
 
     worker_results: list[dict[str, Any]] = []
     if pending_tasks:
@@ -152,7 +175,7 @@ def run_zonal_stats_job(
         .parquet(*parquet_paths)
         .withColumn("run_id", F.lit(run_id))
         .withColumn("iso3", F.upper(F.trim(F.col("iso3"))))
-        .orderBy("source_id", "year", "iso3", "file_id")
+        .orderBy("source_id", "year", "month", "iso3", "file_id")
     )
 
     final_parquet_uri = f"{output_clean}/data"
@@ -185,6 +208,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Comma-separated ISO3 codes (e.g. CMR,NGA) or path to CSV with 'iso3' column",
     )
+    parser.add_argument(
+        "--include-non-sovereign",
+        action="store_true",
+        help="Include rows with is_sovereign_state=false when --iso3-filter points to a CSV",
+    )
     parser.add_argument("--manifest", default=None, help="JSON manifest describing rasters to process")
     parser.add_argument(
         "--input",
@@ -196,6 +224,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--metric", default=None, help="Metric name, e.g. population, rain_mm_mean (required with --input)")
     parser.add_argument("--unit", default=None, help="Measurement unit, e.g. persons, mm, degC (required with --input)")
     parser.add_argument("--year-regex", default=DEFAULT_YEAR_REGEX, help="Regex to extract 4-digit year from filename")
+    parser.add_argument("--month", type=int, default=None, help="Optional calendar month (1-12) for monthly rasters")
+    parser.add_argument("--iso3", default=None, help="Optional ISO3 scope for country-specific rasters (e.g. WorldPop)")
     parser.add_argument("--nodata", type=float, default=None, help="Explicit nodata override (e.g. -9999.0 for CHIRPS)")
     parser.add_argument("--min-valid", type=float, default=None, help="Optional lower bound for valid pixel values")
     parser.add_argument("--max-valid", type=float, default=None, help="Optional upper bound for valid pixel values")
@@ -230,6 +260,8 @@ def main(argv: list[str] | None = None) -> int:
             metric=args.metric,
             unit=args.unit,
             year_regex=args.year_regex,
+            month=args.month,
+            iso3=args.iso3,
             nodata=args.nodata,
             min_valid=args.min_valid,
             max_valid=args.max_valid,
@@ -237,7 +269,9 @@ def main(argv: list[str] | None = None) -> int:
             s3_config=s3_config,
         )
 
-    iso3_allowlist = load_iso3_allowlist(args.iso3_filter)
+    iso3_allowlist = load_iso3_allowlist(
+        args.iso3_filter, include_non_sovereign=args.include_non_sovereign
+    )
     boundaries = load_boundaries(
         args.boundaries,
         iso3_field=args.iso3_field,
