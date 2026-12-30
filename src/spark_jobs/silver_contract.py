@@ -142,17 +142,23 @@ def normalize_iso3(value: Any) -> str | None:
     return cleaned
 
 
+def _resolve_repo_relative_path(file_path: str | Path) -> Path:
+    """Resolve a path relative to CWD first, falling back to the repository root."""
+    path = Path(file_path)
+    if not path.is_file() and not path.is_absolute():
+        repo_candidate = Path(__file__).resolve().parents[2] / path
+        if repo_candidate.is_file():
+            return repo_candidate
+    return path
+
+
 def load_country_reference(
     csv_path: str | Path,
     *,
     include_non_sovereign: bool = False,
 ) -> dict[str, CountryRef]:
     """Load harmonized country metadata from ``mappings/country_iso3.csv``."""
-    path = Path(csv_path)
-    if not path.is_file() and not path.is_absolute():
-        repo_candidate = Path(__file__).resolve().parents[2] / path
-        if repo_candidate.is_file():
-            path = repo_candidate
+    path = _resolve_repo_relative_path(csv_path)
     if not path.is_file():
         raise FileNotFoundError(f"Country reference CSV not found: {path}")
 
@@ -187,7 +193,7 @@ def load_country_reference(
 
 def load_panel_mapping(mapping_path: str | Path) -> PanelMappingConfig:
     """Load a Silver panel mapping file (JSON, or YAML if PyYAML is installed)."""
-    path = Path(mapping_path)
+    path = _resolve_repo_relative_path(mapping_path)
     if not path.is_file():
         raise FileNotFoundError(f"Mapping file not found: {path}")
 

@@ -149,6 +149,8 @@ def test_country_reference_cwd_independent(tmp_path: Path, monkeypatch: pytest.M
     countries = load_country_reference("mappings/country_iso3.csv")
     assert "CMR" in countries
     assert countries["CMR"].country_name == "Cameroon"
+    cfg = load_panel_mapping("mappings/silver_panel_mapping.json")
+    assert cfg.target_table == "silver.panel_country_year"
 
 
 def test_s3_utils_gdal_free_uri_parsing() -> None:
