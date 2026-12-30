@@ -1,0 +1,134 @@
+{
+  "version": "1.0",
+  "target_table": "silver.panel_country_year",
+  "country_reference": {
+    "path": "mappings/country_iso3.csv",
+    "sovereign_only": true
+  },
+  "sources": [
+    {
+      "source_id": "who_malaria_est_cases",
+      "format": "who_gho_json",
+      "items_key": "value",
+      "iso3_field": "SpatialDim",
+      "year_field": "TimeDim",
+      "value_field": "NumericValue",
+      "target_column": "cases_estimated",
+      "filters": {
+        "SpatialDimType": "COUNTRY",
+        "TimeDimType": "YEAR",
+        "Dim1": null
+      },
+      "scale": 1.0,
+      "offset": 0.0,
+      "unit_source": "cases",
+      "unit_target": "cases",
+      "notes": "WHO GHO MALARIA_EST_CASES; preserve decimals from NumericValue."
+    },
+    {
+      "source_id": "who_malaria_conf_cases",
+      "format": "who_gho_json",
+      "items_key": "value",
+      "iso3_field": "SpatialDim",
+      "year_field": "TimeDim",
+      "value_field": "NumericValue",
+      "target_column": "cases_reported",
+      "filters": {
+        "SpatialDimType": "COUNTRY",
+        "TimeDimType": "YEAR",
+        "Dim1": null
+      },
+      "scale": 1.0,
+      "offset": 0.0,
+      "unit_source": "cases",
+      "unit_target": "cases",
+      "notes": "WHO GHO MALARIA_CONF_CASES; integer confirmed cases (2014 missing in CMR stays NULL)."
+    },
+    {
+      "source_id": "who_malaria_est_incidence",
+      "format": "who_gho_json",
+      "items_key": "value",
+      "iso3_field": "SpatialDim",
+      "year_field": "TimeDim",
+      "value_field": "NumericValue",
+      "target_column": "incidence_per_1000_at_risk",
+      "filters": {
+        "SpatialDimType": "COUNTRY",
+        "TimeDimType": "YEAR",
+        "Dim1": null
+      },
+      "scale": 1.0,
+      "offset": 0.0,
+      "unit_source": "cases_per_1000_at_risk",
+      "unit_target": "cases_per_1000_at_risk",
+      "notes": "WHO GHO MALARIA_EST_INCIDENCE per 1 000 population at risk."
+    },
+    {
+      "source_id": "who_malaria_itn_coverage",
+      "format": "who_gho_json",
+      "items_key": "value",
+      "iso3_field": "SpatialDim",
+      "year_field": "TimeDim",
+      "value_field": "NumericValue",
+      "target_column": "itn_coverage_pct",
+      "filters": {
+        "SpatialDimType": "COUNTRY",
+        "TimeDimType": "YEAR",
+        "Dim1": null
+      },
+      "scale": 1.0,
+      "offset": 0.0,
+      "unit_source": "percent_0_100",
+      "unit_target": "percent_0_100",
+      "notes": "WHO GHO MALARIA_ITN_COVERAGE (access %, distinct from MALARIA_ITN_USE)."
+    },
+    {
+      "source_id": "zonal_rain_annual",
+      "format": "parquet",
+      "iso3_field": "iso3",
+      "year_field": "year",
+      "value_field": "stat_mean",
+      "target_column": "rain_mm_mean",
+      "filters": {
+        "metric": "rain_mm_mean"
+      },
+      "scale": 1.0,
+      "offset": 0.0,
+      "unit_source": "mm",
+      "unit_target": "mm",
+      "notes": "T13 zonal_stats annual precipitation mean (CHIRPS v3.0)."
+    },
+    {
+      "source_id": "zonal_temp_annual",
+      "format": "parquet",
+      "iso3_field": "iso3",
+      "year_field": "year",
+      "value_field": "stat_mean",
+      "target_column": "temp_c_mean",
+      "filters": {
+        "metric": "temp_c_mean"
+      },
+      "scale": 1.0,
+      "offset": 0.0,
+      "unit_source": "degC",
+      "unit_target": "degC",
+      "notes": "T13 zonal_stats annual temperature mean."
+    },
+    {
+      "source_id": "zonal_population_annual",
+      "format": "parquet",
+      "iso3_field": "iso3",
+      "year_field": "year",
+      "value_field": "stat_sum",
+      "target_column": "population",
+      "filters": {
+        "metric": "population"
+      },
+      "scale": 1.0,
+      "offset": 0.0,
+      "unit_source": "persons",
+      "unit_target": "persons",
+      "notes": "T13 zonal_stats annual population sum (WorldPop)."
+    }
+  ]
+}
