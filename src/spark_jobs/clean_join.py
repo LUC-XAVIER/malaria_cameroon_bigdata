@@ -42,7 +42,7 @@ from spark_jobs.silver_contract import (
     load_panel_mapping,
     normalize_iso3,
 )
-from spark_jobs.zonal_stats_core import (
+from spark_jobs.s3_utils import (
     build_s3_config_from_env,
     ensure_s3_bucket,
     make_s3_client,
@@ -119,6 +119,12 @@ def _empty_source_df(spark: SparkSession, target_column: str) -> DataFrame:
     return spark.createDataFrame([], schema=schema)
 
 
+def _s3_directory_prefix(prefix: str) -> str:
+    """Ensure a non-empty S3 directory prefix ends with ``/`` to prevent cross-run collisions."""
+    clean = prefix.rstrip("/")
+    return f"{clean}/" if clean else ""
+
+
 def _list_json_data_files(
     source_uri: str,
     *,
@@ -128,10 +134,14 @@ def _list_json_data_files(
     s3_parts = parse_s3_uri(source_uri)
     if s3_parts is not None:
         bucket, prefix = s3_parts
+        if prefix.lower().endswith(".json"):
+            name = prefix.rsplit("/", 1)[-1]
+            return [] if name == "manifest.json" else [f"s3a://{bucket}/{prefix}"]
+        dir_prefix = _s3_directory_prefix(prefix)
         client = make_s3_client(s3_config)
         paginator = client.get_paginator("list_objects_v2")
         files: list[str] = []
-        for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+        for page in paginator.paginate(Bucket=bucket, Prefix=dir_prefix):
             for obj in page.get("Contents", []):
                 key = obj["Key"]
                 name = key.rsplit("/", 1)[-1]
@@ -141,7 +151,7 @@ def _list_json_data_files(
 
     path = Path(source_uri)
     if path.is_file():
-        return [str(path)]
+        return [] if path.name == "manifest.json" else [str(path)]
     if path.is_dir():
         return sorted(
             str(p)
@@ -156,7 +166,9 @@ def _source_exists(source_uri: str, *, s3_config: dict[str, str] | None = None) 
     if s3_parts is not None:
         bucket, prefix = s3_parts
         client = make_s3_client(s3_config)
-        resp = client.list_objects_v2(Bucket=bucket, Prefix=prefix, MaxKeys=1)
+        is_file_like = prefix.lower().endswith((".json", ".csv", ".parquet"))
+        query_prefix = prefix if is_file_like else _s3_directory_prefix(prefix)
+        resp = client.list_objects_v2(Bucket=bucket, Prefix=query_prefix, MaxKeys=1)
         return bool(resp.get("Contents"))
     return Path(source_uri).exists()
 
@@ -211,9 +223,15 @@ def read_mapped_source(
         else:
             df = raw_df
     elif mapping.format == "parquet":
-        df = spark.read.parquet(spark_uri)
+        reader = spark.read
+        if not spark_uri.lower().endswith(".parquet"):
+            reader = reader.option("pathGlobFilter", "*.parquet")
+        df = reader.parquet(spark_uri)
     elif mapping.format == "csv":
-        df = spark.read.option("header", "true").option("inferSchema", "false").csv(spark_uri)
+        reader = spark.read.option("header", "true").option("inferSchema", "false")
+        if not spark_uri.lower().endswith(".csv"):
+            reader = reader.option("pathGlobFilter", "*.csv")
+        df = reader.csv(spark_uri)
     else:
         raise ValueError(f"Unsupported format {mapping.format!r} for source {mapping.source_id!r}")
 
@@ -233,12 +251,32 @@ def read_mapped_source(
     ).otherwise(F.lit(None).cast(ShortType()))
 
     raw_val_str = F.trim(F.col(mapping.value_field).cast("string"))
-    val_double = F.when(
+    is_missing_val = (
         F.col(mapping.value_field).isNull()
         | (raw_val_str == "")
-        | F.lower(raw_val_str).isin("null", "none", "nan", "na"),
-        F.lit(None).cast(DoubleType()),
-    ).otherwise(F.col(mapping.value_field).cast(DoubleType()))
+        | F.lower(raw_val_str).isin("null", "none", "nan", "na")
+    )
+    cast_double = F.col(mapping.value_field).cast(DoubleType())
+    is_infinite = (cast_double == F.lit(float("inf"))) | (cast_double == F.lit(float("-inf")))
+
+    # Guard against Spark 3.5 non-ANSI silent NULL coercion on unparseable non-blank strings or ±Inf
+    bad_val_df = df.filter(
+        iso3_expr.isNotNull()
+        & (iso3_expr != "")
+        & year_expr.isNotNull()
+        & (~is_missing_val)
+        & (cast_double.isNull() | is_infinite)
+    )
+    bad_val_count = bad_val_df.count()
+    if bad_val_count > 0:
+        sample = bad_val_df.select(mapping.iso3_field, mapping.year_field, mapping.value_field).limit(5).collect()
+        raise ValueError(
+            f"Source {mapping.source_id!r} contains {bad_val_count} unparseable or infinite "
+            f"{mapping.value_field!r} value(s): "
+            f"{[(r[0], r[1], r[2]) for r in sample]}"
+        )
+
+    val_double = F.when(is_missing_val, F.lit(None).cast(DoubleType())).otherwise(cast_double)
 
     scaled_val = F.when(
         val_double.isNotNull() & (~F.isnan(val_double)),
@@ -249,7 +287,7 @@ def read_mapped_source(
         iso3_expr.alias("iso3"),
         year_expr.alias("year"),
         scaled_val.alias(mapping.target_column),
-    ).filter(F.col("iso3").isNotNull() & F.col("year").isNotNull())
+    ).filter(F.col("iso3").isNotNull() & (F.col("iso3") != "") & F.col("year").isNotNull())
 
     dup_count = normalized.groupBy("iso3", "year").count().filter(F.col("count") > 1).count()
     if dup_count > 0:
@@ -399,29 +437,61 @@ def run_clean_join_job(
     ref_rows = [(c.iso3, c.country_name, c.who_region) for c in countries.values()]
     country_df = spark.createDataFrame(ref_rows, schema=COUNTRY_REF_SCHEMA)
 
-    enriched = joined_df.join(F.broadcast(country_df), on="iso3", how="inner")
+    enriched = joined_df.join(F.broadcast(country_df), on="iso3", how="inner").cache()
+    try:
+        existing_cols = set(enriched.columns)
+        # Pre-cast guard against Spark 3.5 non-ANSI DecimalType(p, s) overflow silently turning values to NULL
+        overflow_errors: list[str] = []
+        for col in PANEL_METRIC_COLUMNS:
+            if col not in existing_cols:
+                continue
+            if col in PERCENTAGE_COLUMNS:
+                oob = enriched.filter(
+                    F.col(col).isNotNull() & ((F.col(col) < 0) | (F.col(col) > 100))
+                ).count()
+                if oob > 0:
+                    overflow_errors.append(f"{oob} row(s) have {col} outside [0, 100]")
+            elif col in NON_NEGATIVE_COLUMNS:
+                neg = enriched.filter(F.col(col).isNotNull() & (F.col(col) < 0)).count()
+                if neg > 0:
+                    overflow_errors.append(f"{neg} row(s) have negative {col}")
+            if col in DECIMAL_SPECS:
+                precision, scale = DECIMAL_SPECS[col]
+                max_abs = float(10 ** (precision - scale))
+                ovf = enriched.filter(
+                    F.col(col).isNotNull() & (F.abs(F.col(col)) >= F.lit(max_abs))
+                ).count()
+                if ovf > 0:
+                    overflow_errors.append(
+                        f"{ovf} row(s) have {col} overflowing Decimal({precision},{scale})"
+                    )
+        if overflow_errors:
+            raise ValueError(
+                "Silver panel pre-cast validation failed: " + "; ".join(overflow_errors)
+            )
 
-    select_exprs = [
-        F.lit(run_id).cast(StringType()).alias("run_id"),
-        F.col("iso3").cast(StringType()).alias("iso3"),
-        F.col("country_name").cast(StringType()).alias("country_name"),
-        F.col("who_region").cast(StringType()).alias("who_region"),
-        F.col("year").cast(ShortType()).alias("year"),
-    ]
-    existing_cols = set(enriched.columns)
-    for col in PANEL_METRIC_COLUMNS:
-        target_type = _metric_spark_type(col)
-        if col in existing_cols:
-            if col in INTEGER_METRIC_COLUMNS:
-                expr = F.round(F.col(col), 0).cast(target_type).alias(col)
+        select_exprs = [
+            F.lit(run_id).cast(StringType()).alias("run_id"),
+            F.col("iso3").cast(StringType()).alias("iso3"),
+            F.col("country_name").cast(StringType()).alias("country_name"),
+            F.col("who_region").cast(StringType()).alias("who_region"),
+            F.col("year").cast(ShortType()).alias("year"),
+        ]
+        for col in PANEL_METRIC_COLUMNS:
+            target_type = _metric_spark_type(col)
+            if col in existing_cols:
+                if col in INTEGER_METRIC_COLUMNS:
+                    expr = F.round(F.col(col), 0).cast(target_type).alias(col)
+                else:
+                    expr = F.col(col).cast(target_type).alias(col)
             else:
-                expr = F.col(col).cast(target_type).alias(col)
-        else:
-            expr = F.lit(None).cast(target_type).alias(col)
-        select_exprs.append(expr)
+                expr = F.lit(None).cast(target_type).alias(col)
+            select_exprs.append(expr)
 
-    panel_df = enriched.select(*select_exprs).orderBy("iso3", "year")
-    panel_df = panel_df.cache()
+        panel_df = enriched.select(*select_exprs).orderBy("iso3", "year").cache()
+    finally:
+        enriched.unpersist(blocking=False)
+
     try:
         warnings = validate_silver_panel_df(panel_df, expected_run_id=run_id)
         row_count = panel_df.count()
