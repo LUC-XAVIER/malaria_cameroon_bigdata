@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -24,13 +25,13 @@ import psycopg2
 from pyspark.sql import DataFrame, SparkSession
 
 from spark_jobs.clean_join import build_spark_session, validate_silver_panel_df
-from spark_jobs.silver_contract import ALLOWED_TARGET_TABLES, make_staging_table_name
-from spark_jobs.zonal_stats_core import (
+from spark_jobs.s3_utils import (
     build_s3_config_from_env,
     make_s3_client,
     parse_s3_uri,
     to_spark_s3a_uri,
 )
+from spark_jobs.silver_contract import ALLOWED_TARGET_TABLES, make_staging_table_name
 
 
 def build_pg_config_from_env() -> dict[str, Any]:
@@ -53,8 +54,8 @@ def ensure_ops_run_row(
     sources: list[str] | None = None,
 ) -> None:
     """Ensure ``ops.runs`` has a row for ``run_id`` (status='running') without promoting it."""
-    with psycopg2.connect(**pg_config) as conn:
-        with conn.cursor() as cur:
+    with closing(psycopg2.connect(**pg_config)) as conn:
+        with conn, conn.cursor() as cur:
             cur.execute(
                 """
                 INSERT INTO ops.runs (run_id, dag_run_id, git_commit, status, sources)
@@ -63,6 +64,17 @@ def ensure_ops_run_row(
                 """,
                 (run_id, dag_run_id, git_commit, sources or []),
             )
+
+
+def verify_ops_run_exists(pg_config: dict[str, Any], *, run_id: str) -> None:
+    """Fail fast before JDBC staging if ``ops.runs`` does not contain ``run_id``."""
+    with closing(psycopg2.connect(**pg_config)) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM ops.runs WHERE run_id = %s", (run_id,))
+            if cur.fetchone() is None:
+                raise ValueError(
+                    f"run_id {run_id!r} not found in ops.runs; register the run first or pass --ensure-run-row"
+                )
 
 
 def _resolve_input_uri(input_uri: str, run_id: str | None) -> str:
@@ -158,13 +170,15 @@ def load_parquet_to_postgres(
                 git_commit=git_commit,
                 sources=sources,
             )
+        else:
+            verify_ops_run_exists(pg_config, run_id=resolved_run_id)
 
         staging_table = make_staging_table_name(table)
         jdbc_url = f"jdbc:postgresql://{pg_config['host']}:{pg_config['port']}/{pg_config['dbname']}"
         cols_sql = ", ".join(target_columns)
 
-        with psycopg2.connect(**pg_config) as conn:
-            with conn.cursor() as cur:
+        with closing(psycopg2.connect(**pg_config)) as conn:
+            with conn, conn.cursor() as cur:
                 cur.execute(f"CREATE TABLE {staging_table} (LIKE {table} INCLUDING DEFAULTS)")
 
         try:
@@ -181,8 +195,8 @@ def load_parquet_to_postgres(
                     .save()
                 )
 
-            with psycopg2.connect(**pg_config) as conn:
-                with conn.cursor() as cur:
+            with closing(psycopg2.connect(**pg_config)) as conn:
+                with conn, conn.cursor() as cur:
                     cur.execute(f"DELETE FROM {table} WHERE run_id = %s", (resolved_run_id,))
                     rows_deleted = cur.rowcount
                     if input_rows > 0:
@@ -199,8 +213,8 @@ def load_parquet_to_postgres(
                     rows_in_target = int(cur.fetchone()[0])
         finally:
             try:
-                with psycopg2.connect(**pg_config) as conn:
-                    with conn.cursor() as cur:
+                with closing(psycopg2.connect(**pg_config)) as conn:
+                    with conn, conn.cursor() as cur:
                         cur.execute(f"DROP TABLE IF EXISTS {staging_table}")
             except Exception as cleanup_err:
                 print(
