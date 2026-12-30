@@ -149,6 +149,10 @@ def load_country_reference(
 ) -> dict[str, CountryRef]:
     """Load harmonized country metadata from ``mappings/country_iso3.csv``."""
     path = Path(csv_path)
+    if not path.is_file() and not path.is_absolute():
+        repo_candidate = Path(__file__).resolve().parents[2] / path
+        if repo_candidate.is_file():
+            path = repo_candidate
     if not path.is_file():
         raise FileNotFoundError(f"Country reference CSV not found: {path}")
 
